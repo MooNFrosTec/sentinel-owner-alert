@@ -1,7 +1,7 @@
 require('../customer-mapping.js');
 
 const assert = require('node:assert/strict');
-const { parseMappings, workspaceSubscriptionId } = globalThis.SentinelOwnerAlertCustomers;
+const { parseMappings, workspaceSubscriptionId, mergeAzureMappings } = globalThis.SentinelOwnerAlertCustomers;
 
 const firstId = '11111111-2222-3333-4444-555555555555';
 const secondId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -25,5 +25,12 @@ assert.equal(workspaceSubscriptionId(blade), firstId);
 assert.equal(workspaceSubscriptionId(`#${encodeURIComponent(resource)}`), secondId);
 assert.equal(workspaceSubscriptionId(resource + '/providers/Microsoft.SecurityInsights/incidents/123'), '');
 assert.equal(workspaceSubscriptionId('https://example.com' + resource), '');
+assert.equal(workspaceSubscriptionId(resource.replace('Microsoft.OperationalInsights/workspaces', 'microsoft.securityinsightsarg/sentinel')), secondId);
+
+const draft = `${firstId} = Ruční název`;
+const merged = mergeAzureMappings(draft, [[firstId, 'Directory A'], [secondId, 'Firma "B";']]);
+assert.equal(merged.added, 1);
+assert.deepEqual([...parseMappings(merged.text).mappings], [[firstId, 'Ruční název'], [secondId, 'Firma "B";']]);
+assert.deepEqual(mergeAzureMappings(merged.text, [[secondId, 'Another name']]), { text: merged.text, added: 0 });
 
 console.log('Customer mapping tests passed.');

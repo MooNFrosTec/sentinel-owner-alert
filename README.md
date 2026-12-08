@@ -1,6 +1,6 @@
 # Sentinel Owner Alert
 
-**Current version: 3.7.0**
+**Current version: 3.7.1**
 
 Sentinel Owner Alert is a lightweight Chromium extension that monitors incident rows currently visible on the Microsoft Sentinel **Incidents** page. It can notify you when an incident matches your configured owner, severity, and working-hours rules.
 
@@ -17,7 +17,9 @@ Sentinel Owner Alert is a lightweight Chromium extension that monitors incident 
 
 ## Customer names by subscription
 
-Open **Customer names by subscription** in the extension popup. Enter one subscription ID and customer name per line, then select **Save mappings**.
+On the Microsoft Sentinel workspace list in Azure, open **Customer names by subscription** in the extension popup and select **Load from Azure**. The extension adds subscription IDs and their **Directory** names from the currently loaded rows. Existing mappings take precedence. Review the draft, then select **Save mappings**.
+
+You can also enter one subscription ID and customer name per line.
 
 ```text
 11111111-2222-3333-4444-555555555555 = Example Customer

@@ -178,5 +178,10 @@
   "customerMappingInvalid": { "message": "Na řádku $1 zadejte platné Subscription ID a název zákazníka." },
   "customerMappingDuplicate": { "message": "Na řádku $1 se opakuje Subscription ID." },
   "customerMappingLoadError": { "message": "Uložené mapování se nepodařilo načíst. Zavřete editor a zkuste to znovu." },
-  "customerMappingSaveError": { "message": "Mapování se nepodařilo uložit. Zkuste to znovu." }
+  "customerMappingSaveError": { "message": "Mapování se nepodařilo uložit. Zkuste to znovu." },
+  "customerMappingImport": { "message": "Načíst z Azure" },
+  "customerMappingImportLoading": { "message": "Načítám přehled workspaců Sentinel…" },
+  "customerMappingImportOpenAzure": { "message": "Otevřete v Azure Portal přehled workspaců Microsoft Sentinel a zkuste to znovu. Po aktualizaci rozšíření obnovte kartu." },
+  "customerMappingImportResult": { "message": "Nová mapování z načtených řádků ($1) jsou v editoru. Zkontrolujte je a klikněte na Uložit mapování." },
+  "customerMappingImportSkipped": { "message": "Přeskočené neúplné řádky nebo rozpory v předplatném ($1)." }
 }

@@ -1,4 +1,4 @@
-Sentinel Owner Alert v3.7.0
+Sentinel Owner Alert v3.7.1
 
 Update/install:
 1. Unzip this package.
@@ -10,7 +10,11 @@ Update/install:
    This creates a new extension instance, so settings and custom sound start from defaults.
 6. Refresh the Microsoft Sentinel Incidents page after reloading the extension.
 
-New in v3.7.0:
+New in v3.7.1:
+- In the Sentinel workspace list, open Customer names by subscription and select Load from Azure.
+- Loads subscription IDs and Directory names from the currently loaded rows. Review the additions and select Save mappings.
+
+Existing v3.7.0 features:
 - Open Customer names by subscription from the popup and enter one mapping per line.
   Example: 11111111-2222-3333-4444-555555555555 = Example Customer
 - Sentinel shows the mapped customer name on the workspace link. Hover over the link to see the workspace name.

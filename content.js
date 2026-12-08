@@ -1246,6 +1246,10 @@
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
+      if (message.type === 'LOAD_AZURE_CUSTOMER_MAPPINGS') {
+        sendResponse({ ok: true, ...customers.readAzureMappings(document) });
+        return;
+      }
       if (message.type === 'FORCE_SCAN') await scan('force');
       if (message.type === 'TEST_SOUND') {
         const cfg = await getConfig();

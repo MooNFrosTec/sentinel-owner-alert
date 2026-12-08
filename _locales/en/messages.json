@@ -178,5 +178,10 @@
   "customerMappingInvalid": { "message": "Line $1 needs a valid Subscription ID and a customer name." },
   "customerMappingDuplicate": { "message": "Line $1 repeats a Subscription ID." },
   "customerMappingLoadError": { "message": "Could not load the saved mappings. Close the editor and try again." },
-  "customerMappingSaveError": { "message": "Could not save the mappings. Try again." }
+  "customerMappingSaveError": { "message": "Could not save the mappings. Try again." },
+  "customerMappingImport": { "message": "Load from Azure" },
+  "customerMappingImportLoading": { "message": "Reading the Sentinel workspace list…" },
+  "customerMappingImportOpenAzure": { "message": "Open the Microsoft Sentinel workspace list in the Azure portal and try again. Refresh the tab if you just updated the extension." },
+  "customerMappingImportResult": { "message": "Added $1 new mappings from the currently loaded rows. Review them and select Save mappings." },
+  "customerMappingImportSkipped": { "message": "Skipped unresolved rows or conflicting subscription IDs ($1)." }
 }

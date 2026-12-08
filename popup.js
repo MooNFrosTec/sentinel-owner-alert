@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const { t, localizeDocument } = globalThis.SentinelOwnerAlertI18n;
-const { parseMappings } = globalThis.SentinelOwnerAlertCustomers;
+const { parseMappings, mergeAzureMappings } = globalThis.SentinelOwnerAlertCustomers;
 
 localizeDocument();
 $('extensionTitle').textContent = t(
@@ -415,10 +415,13 @@ function showCustomerMappingStatus(message, isError = false) {
   $('customerMappingText').setAttribute('aria-invalid', String(isError));
 }
 
+let customerMappingImport = null;
+
 $('openCustomerMappings').addEventListener('click', async () => {
   const button = $('openCustomerMappings');
   button.disabled = true;
   showCustomerMappingStatus('');
+  $('loadAzureCustomerMappings').disabled = true;
   try {
     const stored = await chrome.storage.local.get({ customerMappingText: '' });
     $('customerMappingText').value = stored.customerMappingText;
@@ -431,10 +434,45 @@ $('openCustomerMappings').addEventListener('click', async () => {
     button.disabled = false;
   }
   $('saveCustomerMappings').disabled = false;
+  $('loadAzureCustomerMappings').disabled = false;
   $('customerMappingDialog').showModal();
 });
 
 $('closeCustomerMappings').addEventListener('click', () => $('customerMappingDialog').close());
+$('customerMappingDialog').addEventListener('close', () => { customerMappingImport = null; });
+
+$('loadAzureCustomerMappings').addEventListener('click', async () => {
+  const loadButton = $('loadAzureCustomerMappings');
+  const saveButton = $('saveCustomerMappings');
+  const input = $('customerMappingText');
+  const request = {};
+  customerMappingImport = request;
+  loadButton.disabled = true;
+  saveButton.disabled = true;
+  showCustomerMappingStatus(t('customerMappingImportLoading'));
+  try {
+    const response = await sendToActive({ type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' });
+    if (customerMappingImport !== request || !$('customerMappingDialog').open) return;
+    if (!response?.ok || !response.found) {
+      showCustomerMappingStatus(t('customerMappingImportOpenAzure'), true);
+      return;
+    }
+
+    const merged = mergeAzureMappings(input.value, response.mappings);
+    if (merged.added) input.value = merged.text;
+    const message = t('customerMappingImportResult', [String(merged.added)]);
+    const skipped = response.skipped + response.conflicts;
+    showCustomerMappingStatus(skipped ? `${message} ${t('customerMappingImportSkipped', [String(skipped)])}` : message);
+  } catch {
+    if (customerMappingImport === request) showCustomerMappingStatus(t('customerMappingImportOpenAzure'), true);
+  } finally {
+    if (customerMappingImport === request) {
+      loadButton.disabled = false;
+      saveButton.disabled = false;
+      customerMappingImport = null;
+    }
+  }
+});
 
 $('customerMappingForm').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -450,6 +488,7 @@ $('customerMappingForm').addEventListener('submit', async (event) => {
     return;
   }
   button.disabled = true;
+  $('loadAzureCustomerMappings').disabled = true;
   try {
     await chrome.storage.local.set({ customerMappingText });
     showCustomerMappingStatus(t('customerMappingSaved', [String(mappings.size)]));
@@ -457,6 +496,7 @@ $('customerMappingForm').addEventListener('submit', async (event) => {
     showCustomerMappingStatus(t('customerMappingSaveError'), true);
   } finally {
     button.disabled = false;
+    $('loadAzureCustomerMappings').disabled = false;
   }
 });
 
