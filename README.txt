@@ -1,4 +1,4 @@
-Sentinel Owner Alert v3.6.4
+Sentinel Owner Alert v3.7.0
 
 Update/install:
 1. Unzip this package.
@@ -10,7 +10,13 @@ Update/install:
    This creates a new extension instance, so settings and custom sound start from defaults.
 6. Refresh the Microsoft Sentinel Incidents page after reloading the extension.
 
-New in v3.6.4:
+New in v3.7.0:
+- Open Customer names by subscription from the popup and enter one mapping per line.
+  Example: 11111111-2222-3333-4444-555555555555 = Example Customer
+- Sentinel shows the mapped customer name on the workspace link. Hover over the link to see the workspace name.
+- Mappings are stored locally. Save an empty list to restore the workspace names.
+
+Existing v3.6.4 fixes:
 - Uses the same resilient queue-owner detection for sound and desktop notifications as SOC Focus highlighting.
 - Restores alerts when Sentinel's dynamic table exposes an unreliable Owner column index.
 

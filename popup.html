@@ -87,6 +87,33 @@
     .refPill.on { color: #c8f7c5; border-color: #2e7d32; }
     .refPill.off { color: #ffd2d2; border-color: #c62828; background: #3a1616; }
     .refPill.unknown { color: #ffe8a3; border-color: #f9a825; }
+    #customerMappingDialog {
+      box-sizing: border-box;
+      width: calc(100% - 24px);
+      max-width: 460px;
+      padding: 16px;
+      background: #1d1d1d;
+      color: #eee;
+      border: 1px solid #444;
+      border-radius: 8px;
+    }
+    #customerMappingDialog::backdrop { background: rgba(0, 0, 0, .7); }
+    #customerMappingDialog h2 { margin: 0 0 10px; padding: 0; border: 0; }
+    #customerMappingText {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 120px;
+      margin: 8px 0;
+      padding: 8px;
+      resize: vertical;
+      background: #111;
+      color: #eee;
+      border: 1px solid #555;
+      border-radius: 4px;
+      font: 12px/1.5 monospace;
+    }
+    #customerMappingStatus[data-error="true"] { color: #ffb4a9; white-space: pre-line; }
+    #customerMappingStatus:empty { display: none; }
 
   </style>
 </head>
@@ -119,6 +146,21 @@
     </div>
     <div class="small" style="margin-top:8px;" data-i18n="counterHelp">Visible = rows currently detected in the table. Target = owner matches the setting. Eligible = target + severity + schedule.</div>
   </div>
+
+  <button id="openCustomerMappings" class="secondary" type="button" data-i18n="customerMappings">Customer names by subscription</button>
+  <dialog id="customerMappingDialog" aria-labelledby="customerMappingHeading">
+    <h2 id="customerMappingHeading" data-i18n="customerMappings">Customer names by subscription</h2>
+    <form id="customerMappingForm">
+      <label for="customerMappingText" class="small" id="customerMappingHelp" data-i18n="customerMappingHelp">Enter one mapping per line. An empty list restores workspace names.</label>
+      <textarea id="customerMappingText" aria-describedby="customerMappingHelp customerMappingStatus" spellcheck="false" autofocus
+        placeholder="11111111-2222-3333-4444-555555555555 = Example Customer"></textarea>
+      <div id="customerMappingStatus" class="small" role="status"></div>
+      <div class="row">
+        <button id="closeCustomerMappings" class="secondary" type="button" data-i18n="customerMappingClose">Close</button>
+        <button id="saveCustomerMappings" class="primary" type="submit" data-i18n="customerMappingSave">Save mappings</button>
+      </div>
+    </form>
+  </dialog>
 
   <h2 data-i18n="monitoring">Monitoring</h2>
   <label><input id="enabled" type="checkbox"> <span data-i18n="monitoringEnabled">Monitoring enabled</span></label>
@@ -225,6 +267,7 @@
   <div class="small" data-i18n="storageHelp">The custom sound is stored locally and survives browser or computer restarts until extension data is removed.</div>
 
   <script src="i18n.js"></script>
+  <script src="customer-mapping.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

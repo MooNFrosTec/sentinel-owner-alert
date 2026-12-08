@@ -10,7 +10,7 @@ The extension processes only the information needed for its user-facing monitori
 
 - visible Microsoft Sentinel incident information, which may include incident title, owner, severity, status, timestamps, and incident links;
 - the visible state of the Microsoft Sentinel auto-refresh control;
-- settings selected by the user, such as target owner, severity filters, working hours, volume, and notification preferences;
+- settings selected by the user, such as target owner, severity filters, working hours, volume, notification preferences, and optional mappings from subscription IDs to customer names;
 - an optional custom alert sound selected by the user.
 
 Depending on the content of the user's Microsoft Sentinel workspace, incident titles or owner fields may contain personally identifiable or organization-sensitive information.
@@ -22,7 +22,8 @@ All data is processed locally in the user's browser solely to:
 - identify visible incidents that match the configured monitoring rules;
 - play alert sounds and display desktop notifications;
 - display scanner status and recently observed incident information in the extension popup;
-- warn when the visible Microsoft Sentinel auto-refresh control is disabled.
+- warn when the visible Microsoft Sentinel auto-refresh control is disabled;
+- show customer names on matching workspace links using the locally saved mappings.
 
 The extension does not use data for advertising, profiling, analytics, creditworthiness, or any purpose unrelated to its single monitoring function.
 

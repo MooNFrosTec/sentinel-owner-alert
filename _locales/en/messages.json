@@ -169,5 +169,14 @@
   "focusQueue": { "message": "SOC queue" },
   "focusMine": { "message": "Mine" },
   "focusOthers": { "message": "Others" },
-  "focusHelp": { "message": "Keep Sentinel Owner set to All. Queue incidents stay prominent and assigned incidents remain visible as Mine." }
+  "focusHelp": { "message": "Keep Sentinel Owner set to All. Queue incidents stay prominent and assigned incidents remain visible as Mine." },
+  "customerMappings": { "message": "Customer names by subscription" },
+  "customerMappingHelp": { "message": "Enter one mapping per line in the format Subscription ID = Customer name. Save an empty list to restore workspace names." },
+  "customerMappingClose": { "message": "Close" },
+  "customerMappingSave": { "message": "Save mappings" },
+  "customerMappingSaved": { "message": "Saved mappings for $1 subscriptions." },
+  "customerMappingInvalid": { "message": "Line $1 needs a valid Subscription ID and a customer name." },
+  "customerMappingDuplicate": { "message": "Line $1 repeats a Subscription ID." },
+  "customerMappingLoadError": { "message": "Could not load the saved mappings. Close the editor and try again." },
+  "customerMappingSaveError": { "message": "Could not save the mappings. Try again." }
 }

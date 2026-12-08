@@ -16,6 +16,7 @@ PACKAGE_FILES = (
     'i18n.js',
     'custom-severity.js',
     'owner-utils.js',
+    'customer-mapping.js',
     'alert.wav',
     'icon16.png',
     'icon32.png',

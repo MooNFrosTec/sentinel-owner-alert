@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const { t, localizeDocument } = globalThis.SentinelOwnerAlertI18n;
+const { parseMappings } = globalThis.SentinelOwnerAlertCustomers;
 
 localizeDocument();
 $('extensionTitle').textContent = t(
@@ -406,6 +407,58 @@ function queueSave(delay = 0) {
       .catch((error) => console.warn('Unable to save settings:', error));
   }, delay);
 }
+
+function showCustomerMappingStatus(message, isError = false) {
+  const status = $('customerMappingStatus');
+  status.dataset.error = String(isError);
+  status.textContent = message;
+  $('customerMappingText').setAttribute('aria-invalid', String(isError));
+}
+
+$('openCustomerMappings').addEventListener('click', async () => {
+  const button = $('openCustomerMappings');
+  button.disabled = true;
+  showCustomerMappingStatus('');
+  try {
+    const stored = await chrome.storage.local.get({ customerMappingText: '' });
+    $('customerMappingText').value = stored.customerMappingText;
+  } catch {
+    showCustomerMappingStatus(t('customerMappingLoadError'), true);
+    $('saveCustomerMappings').disabled = true;
+    $('customerMappingDialog').showModal();
+    return;
+  } finally {
+    button.disabled = false;
+  }
+  $('saveCustomerMappings').disabled = false;
+  $('customerMappingDialog').showModal();
+});
+
+$('closeCustomerMappings').addEventListener('click', () => $('customerMappingDialog').close());
+
+$('customerMappingForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('saveCustomerMappings');
+  if (button.disabled) return;
+  const customerMappingText = $('customerMappingText').value;
+  const { mappings, errors } = parseMappings(customerMappingText);
+  if (errors.length) {
+    const messages = errors.map(({ line, type }) => t(
+      type === 'duplicate' ? 'customerMappingDuplicate' : 'customerMappingInvalid', [String(line)]
+    ));
+    showCustomerMappingStatus(messages.join('\n'), true);
+    return;
+  }
+  button.disabled = true;
+  try {
+    await chrome.storage.local.set({ customerMappingText });
+    showCustomerMappingStatus(t('customerMappingSaved', [String(mappings.size)]));
+  } catch {
+    showCustomerMappingStatus(t('customerMappingSaveError'), true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function load() {
   const stored = await chrome.storage.local.get({

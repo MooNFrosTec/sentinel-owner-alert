@@ -2,6 +2,7 @@
   const LOG_PREFIX = '[Sentinel Owner Alert]';
   const customSeverity = globalThis.SentinelOwnerAlertSeverity;
   const ownerUtils = globalThis.SentinelOwnerAlertOwner;
+  const customers = globalThis.SentinelOwnerAlertCustomers;
   const t = (key, substitutions, fallback = '') => {
     try {
       return chrome.i18n.getMessage(key, substitutions) || fallback || key;
@@ -20,6 +21,11 @@
   const FOCUS_MINE_CLASS = 'sentinel-owner-alert-focus-mine';
   const FOCUS_OTHER_CLASS = 'sentinel-owner-alert-focus-other';
   const FOCUS_HIDDEN_CLASS = 'sentinel-owner-alert-focus-hidden';
+  const CUSTOMER_LABEL = 'data-sentinel-owner-alert-customer';
+  const CUSTOMER_FONT_SIZE = '--sentinel-owner-alert-workspace-font-size';
+  const customerLinks = new Map();
+  let customerMappingsText = '';
+  let customerMappings = new Map();
 
   let knownRows = new Map();
   let timer = null;
@@ -38,6 +44,7 @@
     volume: 0.8,
     intervalSeconds: 2,
     targetOwner: 'SOC_Tier_1',
+    customerMappingText: '',
     focusModeEnabled: false,
     focusMyOwner: '',
     focusView: 'queueMine',
@@ -294,6 +301,7 @@
       observer.disconnect();
       observer = null;
     }
+    updateCustomerLabels([], new Map());
   }
 
   async function setStatus(patch) {
@@ -335,6 +343,12 @@
     const style = document.createElement('style');
     style.id = CUSTOM_CRITICAL_STYLE_ID;
     style.textContent = `
+      a[${CUSTOMER_LABEL}] { display: inline-flex; align-items: center; }
+      a[${CUSTOMER_LABEL}], a[${CUSTOMER_LABEL}] * { font-size: 0 !important; }
+      a[${CUSTOMER_LABEL}]::after {
+        content: attr(${CUSTOMER_LABEL});
+        font-size: var(${CUSTOMER_FONT_SIZE}, 14px);
+      }
       .${CUSTOM_CRITICAL_CLASS} {
         outline: 2px solid #ff4057 !important;
         outline-offset: -2px !important;
@@ -641,18 +655,63 @@
     return { owner: '', ownerIndex: -1 };
   }
 
-  function extractRows(cfg) {
+  function getIncidentGrids() {
+    const grids = new Map();
+    for (const container of document.querySelectorAll('[role="grid"], [role="treegrid"], table')) {
+      const headerMap = getHeaderMap(container);
+      if (isIncidentHeaderMap(headerMap)) grids.set(container, headerMap);
+    }
+    return grids;
+  }
+
+  function updateCustomerLabels(grids, mappings) {
+    const active = new Set();
+    if (mappings.size) {
+      ensureCustomCriticalStyles();
+      for (const grid of grids) {
+        for (const link of grid.querySelectorAll('a[href]')) {
+          if (active.has(link) || !link.closest('[role="gridcell"], [role="cell"], td')) continue;
+          const name = mappings.get(customers.workspaceSubscriptionId(link.getAttribute('href')));
+          if (!name) continue;
+
+          active.add(link);
+          const workspace = normalize(link.textContent);
+          const hint = workspace ? `${name} (${workspace})` : name;
+          let previous = customerLinks.get(link);
+          if (!previous) {
+            previous = { title: link.getAttribute('title'), hint: null };
+            customerLinks.set(link, previous);
+            link.style.setProperty(CUSTOMER_FONT_SIZE, window.getComputedStyle(link).fontSize);
+          }
+          if (link.getAttribute(CUSTOMER_LABEL) !== name) link.setAttribute(CUSTOMER_LABEL, name);
+          const currentTitle = link.getAttribute('title');
+          if (currentTitle !== previous.hint) previous.title = currentTitle;
+          if (currentTitle !== hint) link.setAttribute('title', hint);
+          previous.hint = hint;
+        }
+      }
+    }
+
+    for (const [link, previous] of customerLinks) {
+      if (active.has(link)) continue;
+      link.removeAttribute(CUSTOMER_LABEL);
+      link.style.removeProperty(CUSTOMER_FONT_SIZE);
+      if (link.getAttribute('title') === previous.hint) {
+        if (previous.title === null) link.removeAttribute('title');
+        else link.setAttribute('title', previous.title);
+      }
+      customerLinks.delete(link);
+    }
+  }
+
+  function extractRows(cfg, grids) {
     ensureCustomCriticalStyles();
     if (cfg.customCriticalHighlightEnabled === false) clearCustomCriticalHighlights();
     if (cfg.focusModeEnabled !== true) clearFocusVisuals();
     const rows = [];
     const seen = new Set();
     const rowHeaderMaps = new Map();
-    const containers = [...document.querySelectorAll('[role="grid"], [role="treegrid"], table')];
-
-    for (const container of containers) {
-      const headerMap = getHeaderMap(container);
-      if (!isIncidentHeaderMap(headerMap)) continue;
+    for (const [container, headerMap] of grids) {
       for (const row of container.querySelectorAll('[role="row"], tr')) {
         if (!rowHeaderMaps.has(row)) rowHeaderMaps.set(row, headerMap);
       }
@@ -948,6 +1007,12 @@
     const now = Date.now();
     const isSentinel = isAzureSentinelPage();
     const autoRefresh = await handleAutoRefreshState(cfg, isSentinel, reason);
+    if (customerMappingsText !== cfg.customerMappingText) {
+      customerMappingsText = cfg.customerMappingText;
+      customerMappings = customers.parseMappings(customerMappingsText).mappings;
+    }
+    const grids = isSentinel && (cfg.enabled || customerMappings.size) ? getIncidentGrids() : new Map();
+    updateCustomerLabels(grids.keys(), customerMappings);
 
     checks += 1;
 
@@ -988,7 +1053,7 @@
       return;
     }
 
-    const rows = extractRows(cfg);
+    const rows = extractRows(cfg, grids);
     const currentIds = new Set(rows.map((row) => row.id));
     let lastOwner = '';
     let lastSeverity = '';
@@ -1208,6 +1273,7 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    if (changes.customerMappingText) scan('mutation');
     const watched = [
       'enabled', 'intervalSeconds', 'targetOwner', 'severityFilterEnabled', 'severityFilter',
       'severityLevels', 'includeUnknownSeverity', 'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleDays',
@@ -1226,5 +1292,5 @@
 
   start();
   setStatus({ loaded: true, lastCheck: new Date().toLocaleString(), lastCheckTs: Date.now(), lastError: '' });
-  console.log(LOG_PREFIX, 'loaded v3.6.4');
+  console.log(LOG_PREFIX, 'loaded', chrome.runtime.getManifest().version);
 })();

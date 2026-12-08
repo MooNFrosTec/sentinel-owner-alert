@@ -169,5 +169,14 @@
   "focusQueue": { "message": "SOC fronta" },
   "focusMine": { "message": "Moje" },
   "focusOthers": { "message": "Ostatní" },
-  "focusHelp": { "message": "V Sentinelu ponechte vlastníka nastaveného na Vše. Incidenty ve frontě zůstanou výrazné a po přiřazení zůstanou viditelné jako Moje." }
+  "focusHelp": { "message": "V Sentinelu ponechte vlastníka nastaveného na Vše. Incidenty ve frontě zůstanou výrazné a po přiřazení zůstanou viditelné jako Moje." },
+  "customerMappings": { "message": "Názvy zákazníků podle předplatného" },
+  "customerMappingHelp": { "message": "Zadejte jedno mapování na řádek ve formátu Subscription ID = Název zákazníka. Uložením prázdného seznamu obnovíte názvy workspaců." },
+  "customerMappingClose": { "message": "Zavřít" },
+  "customerMappingSave": { "message": "Uložit mapování" },
+  "customerMappingSaved": { "message": "Uloženo mapování pro $1 předplatných." },
+  "customerMappingInvalid": { "message": "Na řádku $1 zadejte platné Subscription ID a název zákazníka." },
+  "customerMappingDuplicate": { "message": "Na řádku $1 se opakuje Subscription ID." },
+  "customerMappingLoadError": { "message": "Uložené mapování se nepodařilo načíst. Zavřete editor a zkuste to znovu." },
+  "customerMappingSaveError": { "message": "Mapování se nepodařilo uložit. Zkuste to znovu." }
 }
