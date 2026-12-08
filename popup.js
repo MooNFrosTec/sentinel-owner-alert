@@ -486,7 +486,7 @@ $('loadAzureCustomerMappings').addEventListener('click', () => {
       const error = 'customerMappingImportUnreadable';
       const stats = response.diagnostics;
       const details = stats ? t('customerMappingImportDiagnostics', [
-        String(stats.roots), String(stats.workspaceLinks), String(stats.directoryHeaders)
+        String(stats.roots), String(stats.workspaceLinks), String(stats.directoryHeaders), String(stats.unreadableFrames ?? 0)
       ]) : '';
       return { error, message: [t(error), details].filter(Boolean).join('\n') };
     }

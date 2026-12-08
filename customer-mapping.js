@@ -69,16 +69,17 @@
     });
   }
 
-  function browseRoots(document) {
+  function browseRoots(document, diagnostics) {
     const roots = new Set([document]);
     for (const root of roots) {
       for (const element of root.querySelectorAll('*')) {
         const shadow = element.shadowRoot ||
-          (element.localName?.includes('-') ? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element) : null);
+          globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element);
         if (shadow) roots.add(shadow);
         if (element.matches('iframe, frame') && element.getClientRects().length) {
           const child = element.contentDocument;
           if (child?.body) roots.add(child);
+          else if (!child) diagnostics.unreadableFrames += 1;
         }
       }
     }
@@ -195,8 +196,9 @@
 
   function readAzureMappings(root) {
     const isBrowsePage = sentinelBrowse.test(portalRoute(root.URL));
-    const roots = isBrowsePage ? browseRoots(root) : new Set([root]);
-    const diagnostics = { roots: roots.size, workspaceLinks: 0, directoryHeaders: 0 };
+    const diagnostics = { roots: 0, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0 };
+    const roots = isBrowsePage ? browseRoots(root, diagnostics) : new Set([root]);
+    diagnostics.roots = roots.size;
     const documents = new Map();
     for (const scope of roots) {
       const document = scope.ownerDocument || scope;

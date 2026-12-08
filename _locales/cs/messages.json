@@ -186,7 +186,7 @@
   "customerMappingCsvError": { "message": "Soubor CSV se nepodařilo přečíst." },
   "customerMappingImportConnection": { "message": "Rozšíření se nepodařilo přečíst aktivní kartu. Obnovte kartu Azure a zkuste to znovu." },
   "customerMappingImportUnreadable": { "message": "Přehled workspaců Sentinel byl rozpoznán, ale jeho řádky se nepodařilo přečíst. V Azure použijte Export to CSV a zde Importovat CSV z Azure." },
-  "customerMappingImportDiagnostics": { "message": "Části stránky: $1. Odkazy na workspaces: $2. Hlavičky Directory u těchto odkazů: $3." },
+  "customerMappingImportDiagnostics": { "message": "Části stránky: $1. Odkazy na workspaces: $2. Hlavičky Directory u těchto odkazů: $3. Nepřístupné rámce: $4." },
   "customerMappingImportOpenAzure": { "message": "Otevřete v Azure Portal přehled workspaců Microsoft Sentinel a zkuste to znovu. Po aktualizaci rozšíření obnovte kartu." },
   "customerMappingImportResult": { "message": "Nová mapování z načtených řádků ($1) jsou v editoru. Zkontrolujte je a klikněte na Uložit mapování." },
   "customerMappingImportSkipped": { "message": "Přeskočené neúplné řádky nebo rozpory v předplatném ($1)." }

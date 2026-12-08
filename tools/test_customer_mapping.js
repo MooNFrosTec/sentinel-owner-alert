@@ -67,22 +67,28 @@ const document = {
     selectNodeContents(node) { this.bounds = node.bounds; },
     getBoundingClientRect() { return this.bounds; }
   }),
-  querySelectorAll: (selector) => selector === '*' ? [host] : []
+  querySelectorAll: (selector) => selector === '*' ? [host, inaccessibleFrame] : []
 };
 const host = {
-  localName: 'azure-resource-browse',
+  localName: 'div',
   matches: () => false,
   shadowRoot: null
+};
+const inaccessibleFrame = {
+  localName: 'iframe',
+  matches: (selector) => selector.includes('iframe'),
+  getClientRects: () => [rect(0, 0, 300)],
+  contentDocument: null
 };
 const closedRoot = { ownerDocument: document, querySelectorAll: (selector) => selector.startsWith('a[href]') ? [link] : [] };
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
 globalThis.chrome = { dom: { openOrClosedShadowRoot: (element) => element === host ? closedRoot : null } };
 assert.deepEqual(readAzureMappings(document), {
   found: true, isBrowsePage: true, mappings: [[secondId, 'Firma A']], conflicts: 0, skipped: 0,
-  diagnostics: { roots: 2, workspaceLinks: 1, directoryHeaders: 1 }
+  diagnostics: { roots: 2, workspaceLinks: 1, directoryHeaders: 1, unreadableFrames: 1 }
 });
 delete globalThis.chrome;
-assert.deepEqual(readAzureMappings(document).diagnostics, { roots: 1, workspaceLinks: 0, directoryHeaders: 0 });
+assert.deepEqual(readAzureMappings(document).diagnostics, { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 1 });
 
 // A Fluent grid can hide its Subscription column and render duplicate workspace names.
 const visible = () => [rect(0, 0, 1)];
@@ -132,7 +138,7 @@ const fluentDocument = {
 };
 assert.deepEqual(readAzureMappings(fluentDocument), {
   found: true, isBrowsePage: true, mappings: [[secondId, 'Customer A'], [firstId, 'Customer B']], conflicts: 0, skipped: 0,
-  diagnostics: { roots: 1, workspaceLinks: 0, directoryHeaders: 0 }
+  diagnostics: { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0 }
 });
 
 console.log('Customer mapping tests passed.');
