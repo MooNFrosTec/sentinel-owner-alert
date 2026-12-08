@@ -201,8 +201,8 @@
     return { found, rows: result };
   }
 
-  function readAzureMappings(root) {
-    const isBrowsePage = sentinelBrowse.test(portalRoute(root.URL));
+  function readAzureMappings(root, { browseFrame = false } = {}) {
+    const isBrowsePage = browseFrame || sentinelBrowse.test(portalRoute(root.URL));
     const diagnostics = { roots: 0, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0, shadowReadErrors: 0 };
     const roots = isBrowsePage ? browseRoots(root, diagnostics) : new Set([root]);
     diagnostics.roots = roots.size;

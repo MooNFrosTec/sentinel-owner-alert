@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "3.7.7",
+  "version": "3.7.8",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "minimum_chrome_version": "102",
@@ -18,6 +18,12 @@
   ],
   "host_permissions": [
     "https://portal.azure.com/*"
+  ],
+  "optional_permissions": [
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://sandbox-1.reactblade.portal.azure.net/*"
   ],
   "background": {
     "service_worker": "background.js"

@@ -416,6 +416,11 @@ function showCustomerMappingStatus(message, isError = false) {
 }
 
 let customerMappingImport = null;
+const AZURE_BROWSE_FRAME_ORIGIN = 'https://sandbox-1.reactblade.portal.azure.net';
+const AZURE_FRAME_PERMISSIONS = {
+  permissions: ['scripting'],
+  origins: [`${AZURE_BROWSE_FRAME_ORIGIN}/*`]
+};
 
 function showImportedCustomerMappings(result) {
   const input = $('customerMappingText');
@@ -430,6 +435,7 @@ $('openCustomerMappings').addEventListener('click', async () => {
   const button = $('openCustomerMappings');
   button.disabled = true;
   showCustomerMappingStatus('');
+  $('allowAzureFrame').hidden = true;
   $('loadAzureCustomerMappings').disabled = true;
   $('openCustomerCsv').disabled = true;
   try {
@@ -455,12 +461,13 @@ $('customerMappingDialog').addEventListener('close', () => { customerMappingImpo
 async function importCustomerMappings(run, errorMessage) {
   const request = {};
   customerMappingImport = request;
-  const controls = ['loadAzureCustomerMappings', 'openCustomerCsv', 'saveCustomerMappings'].map($);
+  const controls = ['loadAzureCustomerMappings', 'allowAzureFrame', 'openCustomerCsv', 'saveCustomerMappings'].map($);
   controls.forEach((control) => { control.disabled = true; });
   showCustomerMappingStatus(t('customerMappingImportLoading'));
   try {
     const response = await run();
     if (customerMappingImport !== request || !$('customerMappingDialog').open) return;
+    $('allowAzureFrame').hidden = response.error !== 'customerMappingFrameAccess';
     if (response.error) showCustomerMappingStatus(response.message || t(response.error), true);
     else showImportedCustomerMappings(response);
   } catch {
@@ -473,29 +480,82 @@ async function importCustomerMappings(run, errorMessage) {
   }
 }
 
+async function readAzureBrowseFrame(tabId) {
+  try {
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: (origin) => window !== window.top && location.origin === origin,
+      args: [AZURE_BROWSE_FRAME_ORIGIN]
+    });
+    const frameIds = frames.filter(({ result }) => result === true).map(({ frameId }) => frameId);
+    if (!frameIds.length) return { error: 'customerMappingFrameMissing' };
+
+    const target = { tabId, frameIds };
+    await chrome.scripting.executeScript({ target, files: ['customer-mapping.js'] });
+    const reads = await chrome.scripting.executeScript({
+      target,
+      func: (origin) => {
+        if (window === window.top || location.origin !== origin) return null;
+        return globalThis.SentinelOwnerAlertCustomers?.readAzureMappings(document, { browseFrame: true });
+      },
+      args: [AZURE_BROWSE_FRAME_ORIGIN]
+    });
+    const result = reads.map(({ result }) => result)
+      .filter((entry) => entry?.found && entry.diagnostics.workspaceLinks)
+      .sort((a, b) => b.mappings.length - a.mappings.length)[0];
+    if (!result || (!result.mappings.length && !result.conflicts)) {
+      return { error: 'customerMappingFrameEmpty' };
+    }
+    return result;
+  } catch {
+    return { error: 'customerMappingFrameReadFailed' };
+  }
+}
+
+async function loadAzureMappings() {
+  const tab = await activeTab();
+  if (!tab?.id) return { error: 'customerMappingImportConnection' };
+  if (!tab.url || !tab.url.startsWith('https://portal.azure.com/')) {
+    return { error: 'customerMappingImportOpenAzure' };
+  }
+  const response = await chrome.tabs.sendMessage(tab.id, { type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' }, { frameId: 0 });
+  if (response?.code === 'AZURE_IMPORT_READ_FAILED') {
+    return { error: 'customerMappingImportReadFailed' };
+  }
+  if (!response?.ok || !Array.isArray(response.mappings)) {
+    return { error: 'customerMappingImportConnection' };
+  }
+  if (!response.found && !response.isBrowsePage) {
+    return { error: 'customerMappingImportOpenAzure' };
+  }
+  if (response.isBrowsePage && !response.mappings.length && response.diagnostics?.unreadableFrames) {
+    if (!await chrome.permissions.contains(AZURE_FRAME_PERMISSIONS)) {
+      return { error: 'customerMappingFrameAccess' };
+    }
+    return readAzureBrowseFrame(tab.id);
+  }
+  if (!response.found || (!response.mappings.length && !response.skipped && !response.conflicts)) {
+    const error = 'customerMappingImportUnreadable';
+    const stats = response.diagnostics;
+    const details = stats ? t('customerMappingImportDiagnostics', [
+      String(stats.roots), String(stats.workspaceLinks), String(stats.directoryHeaders),
+      String(stats.unreadableFrames ?? 0), String(stats.shadowReadErrors ?? 0)
+    ]) : '';
+    return { error, message: [t(error), details].filter(Boolean).join('\n') };
+  }
+  return { mappings: response.mappings, skipped: response.skipped, conflicts: response.conflicts };
+}
+
 $('loadAzureCustomerMappings').addEventListener('click', () => {
+  importCustomerMappings(loadAzureMappings, 'customerMappingImportConnection');
+});
+
+$('allowAzureFrame').addEventListener('click', () => {
   importCustomerMappings(async () => {
-    const response = await sendToActive({ type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' });
-    if (response?.code === 'AZURE_IMPORT_READ_FAILED') {
-      return { error: 'customerMappingImportReadFailed' };
-    }
-    if (!response?.ok || !Array.isArray(response.mappings)) {
-      return { error: 'customerMappingImportConnection' };
-    }
-    if (!response.found && !response.isBrowsePage) {
-      return { error: 'customerMappingImportOpenAzure' };
-    }
-    if (!response.found || (!response.mappings.length && !response.skipped && !response.conflicts)) {
-      const error = 'customerMappingImportUnreadable';
-      const stats = response.diagnostics;
-      const details = stats ? t('customerMappingImportDiagnostics', [
-        String(stats.roots), String(stats.workspaceLinks), String(stats.directoryHeaders),
-        String(stats.unreadableFrames ?? 0), String(stats.shadowReadErrors ?? 0)
-      ]) : '';
-      return { error, message: [t(error), details].filter(Boolean).join('\n') };
-    }
-    return { mappings: response.mappings, skipped: response.skipped, conflicts: response.conflicts };
-  }, 'customerMappingImportConnection');
+    const granted = await chrome.permissions.request(AZURE_FRAME_PERMISSIONS);
+    if (!granted) return { error: 'customerMappingFrameAccess' };
+    return loadAzureMappings();
+  }, 'customerMappingFrameReadFailed');
 });
 
 $('openCustomerCsv').addEventListener('click', () => $('customerMappingCsvFile').click());

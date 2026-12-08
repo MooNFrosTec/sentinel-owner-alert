@@ -150,5 +150,9 @@ assert.deepEqual(readAzureMappings(fluentDocument), {
   found: true, isBrowsePage: true, mappings: [[secondId, 'Customer A'], [firstId, 'Customer B']], conflicts: 0, skipped: 0,
   diagnostics: { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0, shadowReadErrors: 0 }
 });
+const browseFrame = { ...fluentDocument, URL: 'https://sandbox-1.reactblade.portal.azure.net/browser' };
+assert.deepEqual(readAzureMappings(browseFrame, { browseFrame: true }).mappings, [
+  [secondId, 'Customer A'], [firstId, 'Customer B']
+]);
 
 console.log('Customer mapping tests passed.');
