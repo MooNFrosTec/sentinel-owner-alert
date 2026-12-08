@@ -70,23 +70,25 @@
   }
 
   function browseRoots(document) {
-    const roots = [document];
+    const roots = new Set([document]);
     for (const root of roots) {
       for (const element of root.querySelectorAll('*')) {
-        if (element.shadowRoot) roots.push(element.shadowRoot);
-        if (element.matches('iframe, frame') && element.getClientRects().length && element.contentDocument?.body) {
-          roots.push(element.contentDocument);
+        const shadow = element.shadowRoot ||
+          (element.localName?.includes('-') ? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element) : null);
+        if (shadow) roots.add(shadow);
+        if (element.matches('iframe, frame') && element.getClientRects().length) {
+          const child = element.contentDocument;
+          if (child?.body) roots.add(child);
         }
       }
     }
     return roots;
   }
 
-  function readBrowseRows(root) {
+  function readBrowseRows(document, scopes, matches, diagnostics) {
     // Azure's newer browse view can lay out column headers and rows independently.
     // Use rendered positions to pair the Directory text with the Sentinel link in the same row.
-    const document = root.ownerDocument || root;
-    const links = workspaceLinks(root).flatMap(({ link, id }) => {
+    const links = matches.flatMap(({ link, id }) => {
       const rect = link.getBoundingClientRect();
       return rect.width && rect.height && document.defaultView.getComputedStyle(link).visibility === 'visible'
         ? [{ id, rect }]
@@ -95,31 +97,34 @@
     if (!links.length) return null;
 
     const text = [];
-    const walker = document.createTreeWalker(root.body || root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const value = node.textContent.replace(/\s+/g, ' ').trim();
-      const parent = node.parentElement;
-      if (!value || !parent || parent.closest('script, style, [hidden]') ||
-        document.defaultView.getComputedStyle(parent).visibility !== 'visible') continue;
-      range.selectNodeContents(node);
-      const rect = range.getBoundingClientRect();
-      if (rect.width && rect.height) text.push({ value, rect });
+    for (const scope of scopes) {
+      const walker = document.createTreeWalker(scope.body || scope, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const value = node.textContent.replace(/\s+/g, ' ').trim();
+        const parent = node.parentElement;
+        if (!value || !parent || parent.closest('script, style, [hidden]') ||
+          document.defaultView.getComputedStyle(parent).visibility !== 'visible') continue;
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        if (rect.width && rect.height) text.push({ value, rect });
+      }
     }
 
     const groups = text.filter(({ value }) => resourceGroupLabels.includes(value.toLowerCase()));
     const headers = text.filter(({ value }) => directoryLabels.includes(value.toLowerCase()));
+    diagnostics.directoryHeaders += headers.length;
     headers.sort((a, b) => b.rect.top - a.rect.top);
     for (const { rect: directory } of headers) {
-      const group = groups.find(({ rect }) => rect.left > directory.right && Math.abs(rect.top - directory.top) < 8);
+      const group = groups.find(({ rect }) => rect.left > directory.right &&
+        rect.bottom > directory.top && rect.top < directory.bottom);
       if (!group) continue;
 
       const rows = links.filter(({ rect }) => rect.top > directory.bottom && rect.left < directory.left)
         .map(({ id, rect }) => {
-          const middle = (rect.top + rect.bottom) / 2;
           const names = text.filter(({ rect: label }) =>
-            label.left >= directory.left - 16 && label.left < group.rect.left - 16 &&
-            label.top <= middle && label.bottom >= middle
+            label.left >= directory.left - 12 && label.left < group.rect.left - 12 &&
+            Math.min(label.bottom, rect.bottom) - Math.max(label.top, rect.top) > Math.min(rect.height, label.height) * 0.4
           ).sort((a, b) => a.rect.left - b.rect.left);
           return { ids: new Set([id]), name: names.map(({ value }) => value).join(' ') };
         });
@@ -190,12 +195,23 @@
 
   function readAzureMappings(root) {
     const isBrowsePage = sentinelBrowse.test(portalRoute(root.URL));
-    const roots = isBrowsePage ? browseRoots(root) : [root];
+    const roots = isBrowsePage ? browseRoots(root) : new Set([root]);
+    const diagnostics = { roots: roots.size, workspaceLinks: 0, directoryHeaders: 0 };
+    const documents = new Map();
+    for (const scope of roots) {
+      const document = scope.ownerDocument || scope;
+      if (!documents.has(document)) documents.set(document, []);
+      documents.get(document).push(scope);
+    }
+
     const rows = [];
     let found = false;
-    for (const scope of roots) {
-      const grid = readGridRows(scope, isBrowsePage);
-      const browseRows = isBrowsePage ? readBrowseRows(scope) : null;
+    for (const [document, scopes] of documents) {
+      const grids = scopes.map((scope) => readGridRows(scope, isBrowsePage));
+      const grid = { rows: grids.flatMap((entry) => entry.rows), found: grids.some((entry) => entry.found) };
+      const links = isBrowsePage ? scopes.flatMap(workspaceLinks) : [];
+      diagnostics.workspaceLinks += links.length;
+      const browseRows = links.length ? readBrowseRows(document, scopes, links, diagnostics) : null;
       const usableCount = (records) => records.filter(({ ids, name }) => ids.size === 1 && name && !/^[-–—]+$/.test(name)).length;
       const chosen = browseRows && usableCount(browseRows) > usableCount(grid.rows)
         ? { rows: browseRows, found: true }
@@ -203,7 +219,7 @@
       found ||= chosen.found;
       rows.push(...chosen.rows);
     }
-    return { found, isBrowsePage, ...collectMappings(rows) };
+    return { found, isBrowsePage, ...collectMappings(rows), diagnostics };
   }
 
   function collectMappings(rows) {

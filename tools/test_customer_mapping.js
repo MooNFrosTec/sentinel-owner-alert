@@ -42,13 +42,13 @@ assert.deepEqual(readAzureCsv(`Subscription ID;Directory\n${firstId};A\n${firstI
 assert.equal(readAzureCsv('Name,Subscription\nworkspace,Production'), null);
 assert.equal(readAzureCsv('Directory,Resource ID\n"Unclosed'), null);
 
-// Browse view hosted in a shadow root without a semantic table.
+// Browse view hosted in a closed shadow root without a semantic table.
 const rect = (left, top, width) => ({ left, top, width, height: 20, right: left + width, bottom: top + 20 });
-const fragments = [
+const headerFragments = [
   ['Directory', rect(220, 10, 70)],
-  ['Resource group', rect(420, 10, 100)],
-  ['Firma A', rect(220, 50, 80)]
-].map(([textContent, bounds]) => ({ textContent, bounds, parentElement: { closest: () => null } }));
+  ['Resource group', rect(420, 16, 100)]
+];
+const directoryFragments = [['Firma A', rect(220, 59, 80)]];
 const link = {
   getAttribute: () => '#resource' + resource.replace('Microsoft.OperationalInsights/workspaces', 'microsoft.securityinsightsarg/sentinel'),
   getBoundingClientRect: () => rect(20, 50, 100)
@@ -56,7 +56,13 @@ const link = {
 const document = {
   URL: 'https://portal.azure.com/#browse/microsoft.securityinsightsarg%2Fsentinel',
   defaultView: { getComputedStyle: () => ({ visibility: 'visible' }) },
-  createTreeWalker: () => ({ nextNode: () => fragments.shift() }),
+  createTreeWalker: (scope) => {
+    const fragments = scope === closedRoot ? directoryFragments : headerFragments;
+    const nodes = fragments.map(([textContent, bounds]) => ({
+      textContent, bounds, parentElement: { closest: () => null }
+    }));
+    return { nextNode: () => nodes.shift() };
+  },
   createRange: () => ({
     selectNodeContents(node) { this.bounds = node.bounds; },
     getBoundingClientRect() { return this.bounds; }
@@ -64,13 +70,19 @@ const document = {
   querySelectorAll: (selector) => selector === '*' ? [host] : []
 };
 const host = {
+  localName: 'azure-resource-browse',
   matches: () => false,
-  shadowRoot: { ownerDocument: document, querySelectorAll: (selector) => selector.startsWith('a[href]') ? [link] : [] }
+  shadowRoot: null
 };
+const closedRoot = { ownerDocument: document, querySelectorAll: (selector) => selector.startsWith('a[href]') ? [link] : [] };
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
+globalThis.chrome = { dom: { openOrClosedShadowRoot: (element) => element === host ? closedRoot : null } };
 assert.deepEqual(readAzureMappings(document), {
-  found: true, isBrowsePage: true, mappings: [[secondId, 'Firma A']], conflicts: 0, skipped: 0
+  found: true, isBrowsePage: true, mappings: [[secondId, 'Firma A']], conflicts: 0, skipped: 0,
+  diagnostics: { roots: 2, workspaceLinks: 1, directoryHeaders: 1 }
 });
+delete globalThis.chrome;
+assert.deepEqual(readAzureMappings(document).diagnostics, { roots: 1, workspaceLinks: 0, directoryHeaders: 0 });
 
 // A Fluent grid can hide its Subscription column and render duplicate workspace names.
 const visible = () => [rect(0, 0, 1)];
@@ -119,7 +131,8 @@ const fluentDocument = {
   querySelectorAll: (selector) => selector.includes('.fui-DataGrid') ? [grid] : []
 };
 assert.deepEqual(readAzureMappings(fluentDocument), {
-  found: true, isBrowsePage: true, mappings: [[secondId, 'Customer A'], [firstId, 'Customer B']], conflicts: 0, skipped: 0
+  found: true, isBrowsePage: true, mappings: [[secondId, 'Customer A'], [firstId, 'Customer B']], conflicts: 0, skipped: 0,
+  diagnostics: { roots: 1, workspaceLinks: 0, directoryHeaders: 0 }
 });
 
 console.log('Customer mapping tests passed.');

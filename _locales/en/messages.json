@@ -186,6 +186,7 @@
   "customerMappingCsvError": { "message": "Could not read the CSV file." },
   "customerMappingImportConnection": { "message": "The extension could not read the active tab. Refresh the Azure tab and try again." },
   "customerMappingImportUnreadable": { "message": "The Sentinel workspace list was recognized, but its rows could not be read. Use Export to CSV in Azure, then Import Azure CSV here." },
+  "customerMappingImportDiagnostics": { "message": "Page sections: $1. Workspace links: $2. Directory headers near those links: $3." },
   "customerMappingImportOpenAzure": { "message": "Open the Microsoft Sentinel workspace list in the Azure portal and try again. Refresh the tab if you just updated the extension." },
   "customerMappingImportResult": { "message": "Added $1 new mappings from the currently loaded rows. Review them and select Save mappings." },
   "customerMappingImportSkipped": { "message": "Skipped unresolved rows or conflicting subscription IDs ($1)." }

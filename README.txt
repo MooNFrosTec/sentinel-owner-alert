@@ -1,4 +1,4 @@
-Sentinel Owner Alert v3.7.4
+Sentinel Owner Alert v3.7.5
 
 Update/install:
 1. Unzip this package.
@@ -10,7 +10,11 @@ Update/install:
    This creates a new extension instance, so settings and custom sound start from defaults.
 6. Refresh the Microsoft Sentinel Incidents page after reloading the extension.
 
-New in v3.7.4:
+New in v3.7.5:
+- Reads workspace lists rendered inside closed shadow roots.
+- Shows diagnostic counts for unreadable workspace lists.
+
+Existing v3.7.4 fixes:
 - Imports subscription IDs from workspace link URLs and pairs them with Directory values from the same Fluent grid rows.
 
 Existing v3.7.3 fixes:
