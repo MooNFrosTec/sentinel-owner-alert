@@ -1,4 +1,4 @@
-Sentinel Owner Alert v3.7.2
+Sentinel Owner Alert v3.7.3
 
 Update/install:
 1. Unzip this package.
@@ -10,7 +10,11 @@ Update/install:
    This creates a new extension instance, so settings and custom sound start from defaults.
 6. Refresh the Microsoft Sentinel Incidents page after reloading the extension.
 
-New in v3.7.2:
+New in v3.7.3:
+- Reads nested browse views in open shadow roots and same-origin frames.
+- Imports an Azure CSV containing Directory and Subscription ID or Resource ID.
+
+Existing v3.7.2 fixes:
 - Supports importing from the Azure Sentinel browse view when the workspace list has no conventional table markup.
 - Reports tab connection and workspace list detection problems separately.
 

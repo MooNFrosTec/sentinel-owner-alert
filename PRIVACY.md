@@ -10,7 +10,7 @@ The extension processes only the information needed for its user-facing monitori
 
 - visible Microsoft Sentinel incident information, which may include incident title, owner, severity, status, timestamps, and incident links;
 - the visible state of the Microsoft Sentinel auto-refresh control;
-- subscription IDs from workspace links and directory names in the Sentinel workspace list when the user requests an import;
+- subscription IDs and directory names from the Sentinel workspace list or a CSV file selected by the user for local import;
 - settings selected by the user, such as target owner, severity filters, working hours, volume, notification preferences, and optional mappings from subscription IDs to customer names;
 - an optional custom alert sound selected by the user.
 

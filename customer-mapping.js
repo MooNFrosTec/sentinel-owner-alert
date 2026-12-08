@@ -2,6 +2,7 @@
   const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
   const mappingLine = new RegExp(`^(?:"(${UUID})"|(${UUID}))\\s*={1,2}(?!=)\\s*(.+)$`, 'i');
   const subscriptionPath = new RegExp(`/(?:subscriptionId|subscriptions)/(${UUID})(?:/|$)`, 'i');
+  const exactSubscriptionId = new RegExp(`^${UUID}$`, 'i');
   const sentinelBrowse = /^browse\/microsoft\.securityinsightsarg\/sentinel\/?$/i;
   const sentinelProvider = /\/providers\/Microsoft\.SecurityInsightsArg\/Sentinel\//i;
   const sentinelResource = /\/providers\/(?:Microsoft\.SecurityInsightsArg\/Sentinel|Microsoft\.OperationalInsights\/workspaces)\/[^/]+\/?$/i;
@@ -55,24 +56,42 @@
     return subscriptionId(route);
   }
 
+  function browseRoots(document) {
+    const roots = [document];
+    for (const root of roots) {
+      for (const element of root.querySelectorAll('*')) {
+        if (element.shadowRoot) roots.push(element.shadowRoot);
+        if (element.matches('iframe, frame') && element.getClientRects().length && element.contentDocument?.body) {
+          roots.push(element.contentDocument);
+        }
+      }
+    }
+    return roots;
+  }
+
   function readBrowseRows(root) {
     // Azure's newer browse view can lay out column headers and rows independently.
     // Use rendered positions to pair the Directory text with the Sentinel link in the same row.
-    const links = [...root.querySelectorAll('a[href]')].flatMap((link) => {
+    const document = root.ownerDocument || root;
+    const links = [...root.querySelectorAll('a[href], [role="link"][href]')].flatMap((link) => {
       const route = portalRoute(link.getAttribute('href'));
       const id = sentinelProvider.test(route) && subscriptionId(route);
       if (!id) return [];
       const rect = link.getBoundingClientRect();
-      return rect.width && rect.height ? [{ id, rect }] : [];
+      return rect.width && rect.height && document.defaultView.getComputedStyle(link).visibility === 'visible'
+        ? [{ id, rect }]
+        : [];
     });
-    if (!links.length || !root.body) return null;
+    if (!links.length) return null;
 
     const text = [];
-    const walker = root.createTreeWalker(root.body, NodeFilter.SHOW_TEXT);
-    const range = root.createRange();
+    const walker = document.createTreeWalker(root.body || root, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const value = node.textContent.replace(/\s+/g, ' ').trim();
-      if (!value || node.parentElement.closest('script, style, [hidden], [aria-hidden="true"]')) continue;
+      const parent = node.parentElement;
+      if (!value || !parent || parent.closest('script, style, [hidden]') ||
+        document.defaultView.getComputedStyle(parent).visibility !== 'visible') continue;
       range.selectNodeContents(node);
       const rect = range.getBoundingClientRect();
       if (rect.width && rect.height) text.push({ value, rect });
@@ -156,12 +175,23 @@
 
   function readAzureMappings(root) {
     const isBrowsePage = sentinelBrowse.test(portalRoute(root.URL));
-    const grid = readGridRows(root, isBrowsePage);
-    const browseRows = isBrowsePage ? readBrowseRows(root) : null;
-    const usableCount = (rows) => rows.filter(({ ids, name }) => ids.size === 1 && name && !/^[-–—]+$/.test(name)).length;
-    const { rows, found } = browseRows && usableCount(browseRows) > usableCount(grid.rows)
-      ? { rows: browseRows, found: true }
-      : grid;
+    const roots = isBrowsePage ? browseRoots(root) : [root];
+    const rows = [];
+    let found = false;
+    for (const scope of roots) {
+      const grid = readGridRows(scope, isBrowsePage);
+      const browseRows = isBrowsePage ? readBrowseRows(scope) : null;
+      const usableCount = (records) => records.filter(({ ids, name }) => ids.size === 1 && name && !/^[-–—]+$/.test(name)).length;
+      const chosen = browseRows && usableCount(browseRows) > usableCount(grid.rows)
+        ? { rows: browseRows, found: true }
+        : grid;
+      found ||= chosen.found;
+      rows.push(...chosen.rows);
+    }
+    return { found, isBrowsePage, ...collectMappings(rows) };
+  }
+
+  function collectMappings(rows) {
     const candidates = new Map();
     const conflicts = new Set();
     let skipped = 0;
@@ -177,7 +207,64 @@
     }
 
     for (const id of conflicts) candidates.delete(id);
-    return { found, isBrowsePage, mappings: [...candidates], conflicts: conflicts.size, skipped };
+    return { mappings: [...candidates], conflicts: conflicts.size, skipped };
+  }
+
+  function parseCsv(input, separator) {
+    const records = [];
+    let row = [];
+    let cell = '';
+    let quoted = false;
+    for (let i = 0; i < input.length; i += 1) {
+      const char = input[i];
+      if (char === '"' && (quoted || !cell)) {
+        if (quoted && input[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (!quoted && (char === separator || char === '\n' || char === '\r')) {
+        row.push(cell);
+        cell = '';
+        if (char !== separator) {
+          if (row.some(Boolean)) records.push(row);
+          row = [];
+          if (char === '\r' && input[i + 1] === '\n') i += 1;
+        }
+      } else {
+        cell += char;
+      }
+    }
+    if (quoted) return [];
+    if (cell || row.length) records.push([...row, cell]);
+    return records;
+  }
+
+  function readAzureCsv(input) {
+    const nameHeaders = [...directoryLabels, 'directory name', 'tenant name', 'customer name', 'název adresáře'];
+    const idHeaders = ['id', 'resourceid', 'subscriptionid', 'subscription', 'předplatné', 'idpředplatného', 'idprostředku'];
+    const csv = input.replace(/^\uFEFF/, '');
+    for (const delimiter of [',', ';', '\t']) {
+      const [header, ...records] = parseCsv(csv, delimiter);
+      if (!header) continue;
+      const labels = header.map((cell) => cell.trim().toLowerCase());
+      const nameIndex = labels.findIndex((label) => nameHeaders.includes(label));
+      const idIndexes = labels.flatMap((label, index) => idHeaders.includes(label.replace(/[\s_-]+/g, '')) ? [index] : []);
+      if (nameIndex < 0 || !idIndexes.length) continue;
+
+      const rows = records.map((row) => {
+        const ids = new Set();
+        for (const index of idIndexes) {
+          const value = (row[index] || '').trim();
+          const id = exactSubscriptionId.test(value) ? value.toLowerCase() : subscriptionId(value);
+          if (id) ids.add(id);
+        }
+        return { ids, name: (row[nameIndex] || '').replace(/\s+/g, ' ').trim() };
+      });
+      return collectMappings(rows);
+    }
+    return null;
   }
 
   function mergeAzureMappings(input, imported) {
@@ -194,5 +281,5 @@
     };
   }
 
-  globalThis.SentinelOwnerAlertCustomers = { parseMappings, workspaceSubscriptionId, readAzureMappings, mergeAzureMappings };
+  globalThis.SentinelOwnerAlertCustomers = { parseMappings, workspaceSubscriptionId, readAzureMappings, readAzureCsv, mergeAzureMappings };
 })();

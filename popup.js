@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const { t, localizeDocument } = globalThis.SentinelOwnerAlertI18n;
-const { parseMappings, mergeAzureMappings } = globalThis.SentinelOwnerAlertCustomers;
+const { parseMappings, mergeAzureMappings, readAzureCsv } = globalThis.SentinelOwnerAlertCustomers;
 
 localizeDocument();
 $('extensionTitle').textContent = t(
@@ -417,11 +417,21 @@ function showCustomerMappingStatus(message, isError = false) {
 
 let customerMappingImport = null;
 
+function showImportedCustomerMappings(result) {
+  const input = $('customerMappingText');
+  const merged = mergeAzureMappings(input.value, result.mappings);
+  if (merged.added) input.value = merged.text;
+  const message = t('customerMappingImportResult', [String(merged.added)]);
+  const skipped = result.skipped + result.conflicts;
+  showCustomerMappingStatus(skipped ? `${message} ${t('customerMappingImportSkipped', [String(skipped)])}` : message);
+}
+
 $('openCustomerMappings').addEventListener('click', async () => {
   const button = $('openCustomerMappings');
   button.disabled = true;
   showCustomerMappingStatus('');
   $('loadAzureCustomerMappings').disabled = true;
+  $('openCustomerCsv').disabled = true;
   try {
     const stored = await chrome.storage.local.get({ customerMappingText: '' });
     $('customerMappingText').value = stored.customerMappingText;
@@ -435,51 +445,62 @@ $('openCustomerMappings').addEventListener('click', async () => {
   }
   $('saveCustomerMappings').disabled = false;
   $('loadAzureCustomerMappings').disabled = false;
+  $('openCustomerCsv').disabled = false;
   $('customerMappingDialog').showModal();
 });
 
 $('closeCustomerMappings').addEventListener('click', () => $('customerMappingDialog').close());
 $('customerMappingDialog').addEventListener('close', () => { customerMappingImport = null; });
 
-$('loadAzureCustomerMappings').addEventListener('click', async () => {
-  const loadButton = $('loadAzureCustomerMappings');
-  const saveButton = $('saveCustomerMappings');
-  const input = $('customerMappingText');
+async function importCustomerMappings(run, errorMessage) {
   const request = {};
   customerMappingImport = request;
-  loadButton.disabled = true;
-  saveButton.disabled = true;
+  const controls = ['loadAzureCustomerMappings', 'openCustomerCsv', 'saveCustomerMappings'].map($);
+  controls.forEach((control) => { control.disabled = true; });
   showCustomerMappingStatus(t('customerMappingImportLoading'));
   try {
-    const response = await sendToActive({ type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' });
+    const response = await run();
     if (customerMappingImport !== request || !$('customerMappingDialog').open) return;
-    if (!response?.ok || !Array.isArray(response.mappings)) {
-      showCustomerMappingStatus(t('customerMappingImportConnection'), true);
-      return;
-    }
-    if (!response.found && !response.isBrowsePage) {
-      showCustomerMappingStatus(t('customerMappingImportOpenAzure'), true);
-      return;
-    }
-    if (!response.found || (!response.mappings.length && !response.skipped && !response.conflicts)) {
-      showCustomerMappingStatus(t('customerMappingImportUnreadable'), true);
-      return;
-    }
-
-    const merged = mergeAzureMappings(input.value, response.mappings);
-    if (merged.added) input.value = merged.text;
-    const message = t('customerMappingImportResult', [String(merged.added)]);
-    const skipped = response.skipped + response.conflicts;
-    showCustomerMappingStatus(skipped ? `${message} ${t('customerMappingImportSkipped', [String(skipped)])}` : message);
+    if (response.error) showCustomerMappingStatus(t(response.error), true);
+    else showImportedCustomerMappings(response);
   } catch {
-    if (customerMappingImport === request) showCustomerMappingStatus(t('customerMappingImportConnection'), true);
+    if (customerMappingImport === request) showCustomerMappingStatus(t(errorMessage), true);
   } finally {
     if (customerMappingImport === request) {
-      loadButton.disabled = false;
-      saveButton.disabled = false;
+      controls.forEach((control) => { control.disabled = false; });
       customerMappingImport = null;
     }
   }
+}
+
+$('loadAzureCustomerMappings').addEventListener('click', () => {
+  importCustomerMappings(async () => {
+    const response = await sendToActive({ type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' });
+    if (!response?.ok || !Array.isArray(response.mappings)) {
+      return { error: 'customerMappingImportConnection' };
+    }
+    if (!response.found && !response.isBrowsePage) {
+      return { error: 'customerMappingImportOpenAzure' };
+    }
+    if (!response.found || (!response.mappings.length && !response.skipped && !response.conflicts)) {
+      return { error: 'customerMappingImportUnreadable' };
+    }
+    return { mappings: response.mappings, skipped: response.skipped, conflicts: response.conflicts };
+  }, 'customerMappingImportConnection');
+});
+
+$('openCustomerCsv').addEventListener('click', () => $('customerMappingCsvFile').click());
+$('customerMappingCsvFile').addEventListener('change', (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file || !$('customerMappingDialog').open || $('openCustomerCsv').disabled) return;
+  importCustomerMappings(async () => {
+    const result = readAzureCsv(await file.text());
+    if (!result || (!result.mappings.length && !result.conflicts)) {
+      return { error: 'customerMappingCsvColumns' };
+    }
+    return result;
+  }, 'customerMappingCsvError');
 });
 
 $('customerMappingForm').addEventListener('submit', async (event) => {
@@ -497,6 +518,7 @@ $('customerMappingForm').addEventListener('submit', async (event) => {
   }
   button.disabled = true;
   $('loadAzureCustomerMappings').disabled = true;
+  $('openCustomerCsv').disabled = true;
   try {
     await chrome.storage.local.set({ customerMappingText });
     showCustomerMappingStatus(t('customerMappingSaved', [String(mappings.size)]));
@@ -505,6 +527,7 @@ $('customerMappingForm').addEventListener('submit', async (event) => {
   } finally {
     button.disabled = false;
     $('loadAzureCustomerMappings').disabled = false;
+    $('openCustomerCsv').disabled = false;
   }
 });
 

@@ -1,7 +1,7 @@
 require('../customer-mapping.js');
 
 const assert = require('node:assert/strict');
-const { parseMappings, workspaceSubscriptionId, mergeAzureMappings } = globalThis.SentinelOwnerAlertCustomers;
+const { parseMappings, workspaceSubscriptionId, mergeAzureMappings, readAzureCsv, readAzureMappings } = globalThis.SentinelOwnerAlertCustomers;
 
 const firstId = '11111111-2222-3333-4444-555555555555';
 const secondId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -32,5 +32,44 @@ const merged = mergeAzureMappings(draft, [[firstId, 'Directory A'], [secondId, '
 assert.equal(merged.added, 1);
 assert.deepEqual([...parseMappings(merged.text).mappings], [[firstId, 'Ruční název'], [secondId, 'Firma "B";']]);
 assert.deepEqual(mergeAzureMappings(merged.text, [[secondId, 'Another name']]), { text: merged.text, added: 0 });
+
+assert.deepEqual(readAzureCsv(`\uFEFF"Directory","Resource ID"\r\n"Firma B, ""Ltd""","${resource}"`), {
+  mappings: [[secondId, 'Firma B, "Ltd"']], conflicts: 0, skipped: 0
+});
+assert.deepEqual(readAzureCsv(`Subscription ID;Directory\n${firstId};A\n${firstId};A\n${secondId};B\n${secondId};C\ninvalid;D`), {
+  mappings: [[firstId, 'A']], conflicts: 1, skipped: 1
+});
+assert.equal(readAzureCsv('Name,Subscription\nworkspace,Production'), null);
+assert.equal(readAzureCsv('Directory,Resource ID\n"Unclosed'), null);
+
+// Browse view hosted in a shadow root without a semantic table.
+const rect = (left, top, width) => ({ left, top, width, height: 20, right: left + width, bottom: top + 20 });
+const fragments = [
+  ['Directory', rect(220, 10, 70)],
+  ['Resource group', rect(420, 10, 100)],
+  ['Firma A', rect(220, 50, 80)]
+].map(([textContent, bounds]) => ({ textContent, bounds, parentElement: { closest: () => null } }));
+const link = {
+  getAttribute: () => '#resource' + resource.replace('Microsoft.OperationalInsights/workspaces', 'microsoft.securityinsightsarg/sentinel'),
+  getBoundingClientRect: () => rect(20, 50, 100)
+};
+const document = {
+  URL: 'https://portal.azure.com/#browse/microsoft.securityinsightsarg%2Fsentinel',
+  defaultView: { getComputedStyle: () => ({ visibility: 'visible' }) },
+  createTreeWalker: () => ({ nextNode: () => fragments.shift() }),
+  createRange: () => ({
+    selectNodeContents(node) { this.bounds = node.bounds; },
+    getBoundingClientRect() { return this.bounds; }
+  }),
+  querySelectorAll: (selector) => selector === '*' ? [host] : []
+};
+const host = {
+  matches: () => false,
+  shadowRoot: { ownerDocument: document, querySelectorAll: (selector) => selector.startsWith('a[href]') ? [link] : [] }
+};
+globalThis.NodeFilter = { SHOW_TEXT: 4 };
+assert.deepEqual(readAzureMappings(document), {
+  found: true, isBrowsePage: true, mappings: [[secondId, 'Firma A']], conflicts: 0, skipped: 0
+});
 
 console.log('Customer mapping tests passed.');
