@@ -2,7 +2,11 @@
   const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
   const mappingLine = new RegExp(`^(?:"(${UUID})"|(${UUID}))\\s*={1,2}(?!=)\\s*(.+)$`, 'i');
   const subscriptionPath = new RegExp(`/(?:subscriptionId|subscriptions)/(${UUID})(?:/|$)`, 'i');
+  const sentinelBrowse = /^browse\/microsoft\.securityinsightsarg\/sentinel\/?$/i;
+  const sentinelProvider = /\/providers\/Microsoft\.SecurityInsightsArg\/Sentinel\//i;
   const sentinelResource = /\/providers\/(?:Microsoft\.SecurityInsightsArg\/Sentinel|Microsoft\.OperationalInsights\/workspaces)\/[^/]+\/?$/i;
+  const directoryLabels = ['directory', 'adresář'];
+  const resourceGroupLabels = ['resource group', 'skupina prostředků'];
 
   function parseMappings(input) {
     const mappings = new Map();
@@ -51,14 +55,56 @@
     return subscriptionId(route);
   }
 
-  function readAzureMappings(root) {
+  function readBrowseRows(root) {
+    // Azure's newer browse view can lay out column headers and rows independently.
+    // Use rendered positions to pair the Directory text with the Sentinel link in the same row.
+    const links = [...root.querySelectorAll('a[href]')].flatMap((link) => {
+      const route = portalRoute(link.getAttribute('href'));
+      const id = sentinelProvider.test(route) && subscriptionId(route);
+      if (!id) return [];
+      const rect = link.getBoundingClientRect();
+      return rect.width && rect.height ? [{ id, rect }] : [];
+    });
+    if (!links.length || !root.body) return null;
+
+    const text = [];
+    const walker = root.createTreeWalker(root.body, NodeFilter.SHOW_TEXT);
+    const range = root.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const value = node.textContent.replace(/\s+/g, ' ').trim();
+      if (!value || node.parentElement.closest('script, style, [hidden], [aria-hidden="true"]')) continue;
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (rect.width && rect.height) text.push({ value, rect });
+    }
+
+    const groups = text.filter(({ value }) => resourceGroupLabels.includes(value.toLowerCase()));
+    const headers = text.filter(({ value }) => directoryLabels.includes(value.toLowerCase()));
+    headers.sort((a, b) => b.rect.top - a.rect.top);
+    for (const { rect: directory } of headers) {
+      const group = groups.find(({ rect }) => rect.left > directory.right && Math.abs(rect.top - directory.top) < 8);
+      if (!group) continue;
+
+      const rows = links.filter(({ rect }) => rect.top > directory.bottom && rect.left < directory.left)
+        .map(({ id, rect }) => {
+          const middle = (rect.top + rect.bottom) / 2;
+          const names = text.filter(({ rect: label }) =>
+            label.left >= directory.left - 4 && label.left < group.rect.left - 4 &&
+            label.top <= middle && label.bottom >= middle
+          ).sort((a, b) => a.rect.left - b.rect.left);
+          return { ids: new Set([id]), name: names.map(({ value }) => value).join(' ') };
+        });
+      if (rows.some(({ name }) => name)) return rows;
+    }
+    return null;
+  }
+
+  function readGridRows(root, isBrowsePage) {
     const gridSelector = 'table, [role="grid"], [role="treegrid"], [role="table"]';
     const rowSelector = 'tr, [role="row"]';
     const cellSelector = 'td, th, [role="cell"], [role="gridcell"], [role="columnheader"]';
     const readText = (node) => (node.innerText ?? node.textContent).replace(/\s+/g, ' ').trim();
-    const candidates = new Map();
-    const conflicts = new Set();
-    let skipped = 0;
+    const result = [];
     let found = false;
 
     for (const grid of root.querySelectorAll(gridSelector)) {
@@ -72,7 +118,7 @@
           return {
             header,
             nameIndex: names.findIndex((name) => ['name', 'název'].includes(name)),
-            directoryIndex: names.findIndex((name) => ['directory', 'adresář'].includes(name)),
+            directoryIndex: names.findIndex((name) => directoryLabels.includes(name)),
             subIndex: names.findIndex((name) => ['subscription', 'předplatné'].includes(name))
           };
         })
@@ -88,7 +134,7 @@
         };
         const resourceLinks = [...(column(nameIndex)?.querySelectorAll('a[href]') || [])];
         const resourceRoutes = resourceLinks.map((link) => portalRoute(link.getAttribute('href')));
-        const sentinel = resourceRoutes.some((route) => /\/providers\/Microsoft\.SecurityInsightsArg\/Sentinel\//i.test(route));
+        const sentinel = resourceRoutes.some((route) => sentinelProvider.test(route));
         const subscriptionLinks = [...(column(subIndex)?.querySelectorAll('a[href]') || [])];
         const ids = new Set(subscriptionLinks.map((link) => subscriptionId(portalRoute(link.getAttribute('href')))).filter(Boolean));
         resourceRoutes.filter((route) => sentinelResource.test(route)).forEach((route) => {
@@ -101,22 +147,37 @@
 
       const data = rows.filter((row) => row.getClientRects().length &&
         !row.querySelector('th, [role="columnheader"]') && getCells(row).length).map(readRow);
-      if (!data.some((row) => row.sentinel)) continue;
+      if (!isBrowsePage && !data.some((row) => row.sentinel)) continue;
       found = true;
+      result.push(...data);
+    }
+    return { found, rows: result };
+  }
 
-      for (const { ids, name } of data) {
-        if (ids.size !== 1 || !name || /^[-–—]+$/.test(name)) {
-          skipped += 1;
-          continue;
-        }
-        const [id] = ids;
-        if (candidates.has(id) && candidates.get(id) !== name) conflicts.add(id);
-        else candidates.set(id, name);
+  function readAzureMappings(root) {
+    const isBrowsePage = sentinelBrowse.test(portalRoute(root.URL));
+    const grid = readGridRows(root, isBrowsePage);
+    const browseRows = isBrowsePage ? readBrowseRows(root) : null;
+    const usableCount = (rows) => rows.filter(({ ids, name }) => ids.size === 1 && name && !/^[-–—]+$/.test(name)).length;
+    const { rows, found } = browseRows && usableCount(browseRows) > usableCount(grid.rows)
+      ? { rows: browseRows, found: true }
+      : grid;
+    const candidates = new Map();
+    const conflicts = new Set();
+    let skipped = 0;
+
+    for (const { ids, name } of rows) {
+      if (ids.size !== 1 || !name || /^[-–—]+$/.test(name)) {
+        skipped += 1;
+        continue;
       }
+      const [id] = ids;
+      if (candidates.has(id) && candidates.get(id) !== name) conflicts.add(id);
+      else candidates.set(id, name);
     }
 
     for (const id of conflicts) candidates.delete(id);
-    return { found, mappings: [...candidates], conflicts: conflicts.size, skipped };
+    return { found, isBrowsePage, mappings: [...candidates], conflicts: conflicts.size, skipped };
   }
 
   function mergeAzureMappings(input, imported) {

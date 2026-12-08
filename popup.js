@@ -453,8 +453,16 @@ $('loadAzureCustomerMappings').addEventListener('click', async () => {
   try {
     const response = await sendToActive({ type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' });
     if (customerMappingImport !== request || !$('customerMappingDialog').open) return;
-    if (!response?.ok || !response.found) {
+    if (!response?.ok || !Array.isArray(response.mappings)) {
+      showCustomerMappingStatus(t('customerMappingImportConnection'), true);
+      return;
+    }
+    if (!response.found && !response.isBrowsePage) {
       showCustomerMappingStatus(t('customerMappingImportOpenAzure'), true);
+      return;
+    }
+    if (!response.found || (!response.mappings.length && !response.skipped && !response.conflicts)) {
+      showCustomerMappingStatus(t('customerMappingImportUnreadable'), true);
       return;
     }
 
@@ -464,7 +472,7 @@ $('loadAzureCustomerMappings').addEventListener('click', async () => {
     const skipped = response.skipped + response.conflicts;
     showCustomerMappingStatus(skipped ? `${message} ${t('customerMappingImportSkipped', [String(skipped)])}` : message);
   } catch {
-    if (customerMappingImport === request) showCustomerMappingStatus(t('customerMappingImportOpenAzure'), true);
+    if (customerMappingImport === request) showCustomerMappingStatus(t('customerMappingImportConnection'), true);
   } finally {
     if (customerMappingImport === request) {
       loadButton.disabled = false;
