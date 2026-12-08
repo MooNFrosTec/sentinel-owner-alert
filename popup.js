@@ -476,6 +476,9 @@ async function importCustomerMappings(run, errorMessage) {
 $('loadAzureCustomerMappings').addEventListener('click', () => {
   importCustomerMappings(async () => {
     const response = await sendToActive({ type: 'LOAD_AZURE_CUSTOMER_MAPPINGS' });
+    if (response?.code === 'AZURE_IMPORT_READ_FAILED') {
+      return { error: 'customerMappingImportReadFailed' };
+    }
     if (!response?.ok || !Array.isArray(response.mappings)) {
       return { error: 'customerMappingImportConnection' };
     }
@@ -486,7 +489,8 @@ $('loadAzureCustomerMappings').addEventListener('click', () => {
       const error = 'customerMappingImportUnreadable';
       const stats = response.diagnostics;
       const details = stats ? t('customerMappingImportDiagnostics', [
-        String(stats.roots), String(stats.workspaceLinks), String(stats.directoryHeaders), String(stats.unreadableFrames ?? 0)
+        String(stats.roots), String(stats.workspaceLinks), String(stats.directoryHeaders),
+        String(stats.unreadableFrames ?? 0), String(stats.shadowReadErrors ?? 0)
       ]) : '';
       return { error, message: [t(error), details].filter(Boolean).join('\n') };
     }

@@ -67,10 +67,14 @@ const document = {
     selectNodeContents(node) { this.bounds = node.bounds; },
     getBoundingClientRect() { return this.bounds; }
   }),
-  querySelectorAll: (selector) => selector === '*' ? [host, inaccessibleFrame] : []
+  querySelectorAll: (selector) => selector === '*' ? [icon, failingElement, host, inaccessibleFrame] : []
 };
+const htmlNamespace = 'http://www.w3.org/1999/xhtml';
+const icon = { namespaceURI: 'http://www.w3.org/2000/svg', matches: () => false };
+const failingElement = { namespaceURI: htmlNamespace, matches: () => false };
 const host = {
   localName: 'div',
+  namespaceURI: htmlNamespace,
   matches: () => false,
   shadowRoot: null
 };
@@ -82,13 +86,19 @@ const inaccessibleFrame = {
 };
 const closedRoot = { ownerDocument: document, querySelectorAll: (selector) => selector.startsWith('a[href]') ? [link] : [] };
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
-globalThis.chrome = { dom: { openOrClosedShadowRoot: (element) => element === host ? closedRoot : null } };
+const inspected = [];
+globalThis.chrome = { dom: { openOrClosedShadowRoot: (element) => {
+  inspected.push(element);
+  if (element === failingElement) throw new TypeError('Fixture shadow root read failed');
+  return element === host ? closedRoot : null;
+} } };
 assert.deepEqual(readAzureMappings(document), {
   found: true, isBrowsePage: true, mappings: [[secondId, 'Firma A']], conflicts: 0, skipped: 0,
-  diagnostics: { roots: 2, workspaceLinks: 1, directoryHeaders: 1, unreadableFrames: 1 }
+  diagnostics: { roots: 2, workspaceLinks: 1, directoryHeaders: 1, unreadableFrames: 1, shadowReadErrors: 1 }
 });
+assert.deepEqual(inspected, [failingElement, host]);
 delete globalThis.chrome;
-assert.deepEqual(readAzureMappings(document).diagnostics, { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 1 });
+assert.deepEqual(readAzureMappings(document).diagnostics, { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 1, shadowReadErrors: 0 });
 
 // A Fluent grid can hide its Subscription column and render duplicate workspace names.
 const visible = () => [rect(0, 0, 1)];
@@ -138,7 +148,7 @@ const fluentDocument = {
 };
 assert.deepEqual(readAzureMappings(fluentDocument), {
   found: true, isBrowsePage: true, mappings: [[secondId, 'Customer A'], [firstId, 'Customer B']], conflicts: 0, skipped: 0,
-  diagnostics: { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0 }
+  diagnostics: { roots: 1, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0, shadowReadErrors: 0 }
 });
 
 console.log('Customer mapping tests passed.');

@@ -73,8 +73,15 @@
     const roots = new Set([document]);
     for (const root of roots) {
       for (const element of root.querySelectorAll('*')) {
-        const shadow = element.shadowRoot ||
-          globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element);
+        let shadow = element.shadowRoot;
+        // The extension API takes an HTMLElement. Azure also renders SVG icons.
+        if (!shadow && element.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+          try {
+            shadow = globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element);
+          } catch {
+            diagnostics.shadowReadErrors += 1;
+          }
+        }
         if (shadow) roots.add(shadow);
         if (element.matches('iframe, frame') && element.getClientRects().length) {
           const child = element.contentDocument;
@@ -196,7 +203,7 @@
 
   function readAzureMappings(root) {
     const isBrowsePage = sentinelBrowse.test(portalRoute(root.URL));
-    const diagnostics = { roots: 0, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0 };
+    const diagnostics = { roots: 0, workspaceLinks: 0, directoryHeaders: 0, unreadableFrames: 0, shadowReadErrors: 0 };
     const roots = isBrowsePage ? browseRoots(root, diagnostics) : new Set([root]);
     diagnostics.roots = roots.size;
     const documents = new Map();

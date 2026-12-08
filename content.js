@@ -1245,11 +1245,17 @@
   }
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    (async () => {
-      if (message.type === 'LOAD_AZURE_CUSTOMER_MAPPINGS') {
+    if (message.type === 'LOAD_AZURE_CUSTOMER_MAPPINGS') {
+      try {
         sendResponse({ ok: true, ...customers.readAzureMappings(document) });
-        return;
+      } catch (error) {
+        console.warn(LOG_PREFIX, 'Azure import error:', error);
+        sendResponse({ ok: false, code: 'AZURE_IMPORT_READ_FAILED' });
       }
+      return;
+    }
+
+    (async () => {
       if (message.type === 'FORCE_SCAN') await scan('force');
       if (message.type === 'TEST_SOUND') {
         const cfg = await getConfig();

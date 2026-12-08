@@ -1,4 +1,4 @@
-Sentinel Owner Alert v3.7.6
+Sentinel Owner Alert v3.7.7
 
 Update/install:
 1. Unzip this package.
@@ -10,7 +10,11 @@ Update/install:
    This creates a new extension instance, so settings and custom sound start from defaults.
 6. Refresh the Microsoft Sentinel Incidents page after reloading the extension.
 
-New in v3.7.6:
+New in v3.7.7:
+- Keeps reading the workspace list if an individual shadow root cannot be read.
+- Reports page-reading failures separately from tab communication failures.
+
+Existing v3.7.6 fixes:
 - Finds closed shadow roots on standard elements such as div and reports unreadable frames during Azure import.
 
 Existing v3.7.5 fixes:
