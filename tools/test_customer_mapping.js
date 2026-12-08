@@ -72,4 +72,54 @@ assert.deepEqual(readAzureMappings(document), {
   found: true, isBrowsePage: true, mappings: [[secondId, 'Firma A']], conflicts: 0, skipped: 0
 });
 
+// A Fluent grid can hide its Subscription column and render duplicate workspace names.
+const visible = () => [rect(0, 0, 1)];
+const makeLink = (path) => ({
+  textContent: 'Same workspace',
+  getAttribute: () => `https://portal.azure.com#resource${path}`
+});
+const makeCell = (textContent, links = [], columnIndex = null) => ({
+  textContent,
+  getAttribute: (name) => name === 'aria-colindex' ? columnIndex : null,
+  hasAttribute: (name) => name === 'aria-colindex' && columnIndex !== null,
+  querySelectorAll: () => links
+});
+const headerCells = [
+  makeCell('Name', [], '1'),
+  makeCell('Directory', [], '2')
+];
+headerCells.forEach((cell) => {
+  cell.matches = (selector) => selector.includes('.fui-DataGridHeaderCell');
+});
+const sentinelPath = resource.replace('Microsoft.OperationalInsights/workspaces', 'microsoft.securityinsightsarg/sentinel');
+const gridRows = [
+  headerCells,
+  [makeCell('Customer A', [], '2'), makeCell('Same workspace', [makeLink(sentinelPath)], '1')],
+  [makeCell('Same workspace', [makeLink(sentinelPath.replace(secondId.toUpperCase(), firstId))], '1'), makeCell('Customer B', [], '2')]
+].map((cells, index) => {
+  const row = {
+    getClientRects: visible,
+    closest: () => grid,
+    querySelector: (selector) => index === 0 && selector.includes('.fui-DataGridHeaderCell') ? cells[0] : null,
+    querySelectorAll: (selector) => selector.startsWith('a[href]') ? cells.flatMap((cell) => cell.querySelectorAll()) : cells
+  };
+  cells.forEach((cell) => {
+    cell.matches ||= () => false;
+    cell.closest = () => row;
+    cell.querySelectorAll().forEach((anchor) => { anchor.closest = () => row; });
+  });
+  return row;
+});
+const grid = {
+  getClientRects: visible,
+  querySelectorAll: (selector) => selector.includes('.fui-DataGridRow') ? gridRows : []
+};
+const fluentDocument = {
+  URL: document.URL,
+  querySelectorAll: (selector) => selector.includes('.fui-DataGrid') ? [grid] : []
+};
+assert.deepEqual(readAzureMappings(fluentDocument), {
+  found: true, isBrowsePage: true, mappings: [[secondId, 'Customer A'], [firstId, 'Customer B']], conflicts: 0, skipped: 0
+});
+
 console.log('Customer mapping tests passed.');

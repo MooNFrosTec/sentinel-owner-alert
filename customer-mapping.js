@@ -6,6 +6,7 @@
   const sentinelBrowse = /^browse\/microsoft\.securityinsightsarg\/sentinel\/?$/i;
   const sentinelProvider = /\/providers\/Microsoft\.SecurityInsightsArg\/Sentinel\//i;
   const sentinelResource = /\/providers\/(?:Microsoft\.SecurityInsightsArg\/Sentinel|Microsoft\.OperationalInsights\/workspaces)\/[^/]+\/?$/i;
+  const linkSelector = 'a[href], [role="link"][href]';
   const directoryLabels = ['directory', 'adresář'];
   const resourceGroupLabels = ['resource group', 'skupina prostředků'];
 
@@ -50,10 +51,22 @@
     return subscriptionPath.exec(route)?.[1].toLowerCase() || '';
   }
 
+  function isWorkspaceRoute(route) {
+    return /\/workspaceName\/[^/]+\/?$/i.test(route) || sentinelResource.test(route);
+  }
+
   function workspaceSubscriptionId(href) {
     const route = portalRoute(href);
-    if (!/\/workspaceName\/[^/]+\/?$/i.test(route) && !sentinelResource.test(route)) return '';
-    return subscriptionId(route);
+    return isWorkspaceRoute(route) ? subscriptionId(route) : '';
+  }
+
+  function workspaceLinks(container) {
+    return [...container.querySelectorAll(linkSelector)].flatMap((link) => {
+      const route = portalRoute(link.getAttribute('href'));
+      if (!isWorkspaceRoute(route)) return [];
+      const id = subscriptionId(route);
+      return id ? [{ link, id, sentinel: sentinelProvider.test(route) }] : [];
+    });
   }
 
   function browseRoots(document) {
@@ -73,10 +86,7 @@
     // Azure's newer browse view can lay out column headers and rows independently.
     // Use rendered positions to pair the Directory text with the Sentinel link in the same row.
     const document = root.ownerDocument || root;
-    const links = [...root.querySelectorAll('a[href], [role="link"][href]')].flatMap((link) => {
-      const route = portalRoute(link.getAttribute('href'));
-      const id = sentinelProvider.test(route) && subscriptionId(route);
-      if (!id) return [];
+    const links = workspaceLinks(root).flatMap(({ link, id }) => {
       const rect = link.getBoundingClientRect();
       return rect.width && rect.height && document.defaultView.getComputedStyle(link).visibility === 'visible'
         ? [{ id, rect }]
@@ -108,7 +118,7 @@
         .map(({ id, rect }) => {
           const middle = (rect.top + rect.bottom) / 2;
           const names = text.filter(({ rect: label }) =>
-            label.left >= directory.left - 4 && label.left < group.rect.left - 4 &&
+            label.left >= directory.left - 16 && label.left < group.rect.left - 16 &&
             label.top <= middle && label.bottom >= middle
           ).sort((a, b) => a.rect.left - b.rect.left);
           return { ids: new Set([id]), name: names.map(({ value }) => value).join(' ') };
@@ -119,9 +129,10 @@
   }
 
   function readGridRows(root, isBrowsePage) {
-    const gridSelector = 'table, [role="grid"], [role="treegrid"], [role="table"]';
-    const rowSelector = 'tr, [role="row"]';
-    const cellSelector = 'td, th, [role="cell"], [role="gridcell"], [role="columnheader"]';
+    const gridSelector = 'table, [role="grid"], [role="treegrid"], [role="table"], .fui-DataGrid, .fui-Table';
+    const rowSelector = 'tr, [role="row"], .fui-DataGridRow, .fui-TableRow';
+    const headerSelector = 'th, [role="columnheader"], .fui-DataGridHeaderCell, .fui-TableHeaderCell';
+    const cellSelector = `td, [role="cell"], [role="gridcell"], .fui-DataGridCell, .fui-TableCell, ${headerSelector}`;
     const readText = (node) => (node.innerText ?? node.textContent).replace(/\s+/g, ' ').trim();
     const result = [];
     let found = false;
@@ -131,41 +142,45 @@
       const rows = [...grid.querySelectorAll(rowSelector)].filter((row) => row.closest(gridSelector) === grid);
       const getCells = (row) => [...row.querySelectorAll(cellSelector)].filter((cell) => cell.closest(rowSelector) === row);
       const columns = rows.map(getCells)
-        .filter((cells) => cells.some((cell) => cell.matches('th, [role="columnheader"]')))
+        .filter((cells) => cells.some((cell) => cell.matches(headerSelector)))
         .map((header) => {
-          const names = header.map((cell) => readText(cell).toLowerCase());
+          const names = header.map((cell) => [readText(cell), cell.getAttribute('aria-label'), cell.getAttribute('title')]
+            .filter(Boolean).map((value) => value.trim().toLowerCase()));
           return {
             header,
-            nameIndex: names.findIndex((name) => ['name', 'název'].includes(name)),
-            directoryIndex: names.findIndex((name) => directoryLabels.includes(name)),
-            subIndex: names.findIndex((name) => ['subscription', 'předplatné'].includes(name))
+            directoryIndex: names.findIndex((labels) => labels.some((label) => directoryLabels.includes(label))),
+            subIndex: names.findIndex((labels) => labels.some((label) => ['subscription', 'předplatné'].includes(label)))
           };
         })
-        .find(({ nameIndex, directoryIndex, subIndex }) => ![nameIndex, directoryIndex, subIndex].includes(-1));
+        .find(({ directoryIndex }) => directoryIndex >= 0);
       if (!columns) continue;
-      const { header, nameIndex, directoryIndex, subIndex } = columns;
+      const { header, directoryIndex, subIndex } = columns;
 
       const readRow = (row) => {
         const cells = getCells(row);
         const column = (index) => {
+          if (index < 0) return null;
           const ariaIndex = header[index].getAttribute('aria-colindex');
-          return (ariaIndex && cells.find((cell) => cell.getAttribute('aria-colindex') === ariaIndex)) || cells[index];
+          if (ariaIndex && cells.some((cell) => cell.hasAttribute('aria-colindex'))) {
+            return cells.find((cell) => cell.getAttribute('aria-colindex') === ariaIndex);
+          }
+          return cells.length === header.length ? cells[index] : null;
         };
-        const resourceLinks = [...(column(nameIndex)?.querySelectorAll('a[href]') || [])];
-        const resourceRoutes = resourceLinks.map((link) => portalRoute(link.getAttribute('href')));
-        const sentinel = resourceRoutes.some((route) => sentinelProvider.test(route));
-        const subscriptionLinks = [...(column(subIndex)?.querySelectorAll('a[href]') || [])];
-        const ids = new Set(subscriptionLinks.map((link) => subscriptionId(portalRoute(link.getAttribute('href')))).filter(Boolean));
-        resourceRoutes.filter((route) => sentinelResource.test(route)).forEach((route) => {
-          const id = subscriptionId(route);
-          if (id) ids.add(id);
-        });
+        const links = workspaceLinks(row).filter(({ link }) => link.closest(rowSelector) === row);
+        const sentinel = links.some((entry) => entry.sentinel);
+        const ids = new Set(links.map(({ id }) => id));
+        if (!ids.size) {
+          for (const link of column(subIndex)?.querySelectorAll(linkSelector) || []) {
+            const id = subscriptionId(portalRoute(link.getAttribute('href')));
+            if (id) ids.add(id);
+          }
+        }
         const directory = column(directoryIndex);
         return { sentinel, ids, name: directory ? readText(directory) : '' };
       };
 
       const data = rows.filter((row) => row.getClientRects().length &&
-        !row.querySelector('th, [role="columnheader"]') && getCells(row).length).map(readRow);
+        !row.querySelector(headerSelector) && getCells(row).length).map(readRow);
       if (!isBrowsePage && !data.some((row) => row.sentinel)) continue;
       found = true;
       result.push(...data);
