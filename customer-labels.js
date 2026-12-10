@@ -51,41 +51,50 @@
 
   globalThis.SentinelOwnerAlertLabels = { createLabeler, sidebarLinks };
   if (typeof window === 'undefined' || window === window.top || location.origin !== frameOrigin ||
-      Array.from(location.ancestorOrigins || []).at(-1) !== 'https://portal.azure.com' ||
       globalThis.sentinelSidebarLabelsStarted) return;
   globalThis.sentinelSidebarLabelsStarted = true;
 
-  const updateLabels = createLabeler();
-  let mappings = new Map();
-  let renderQueued = false;
-  let storageChanged = false;
-  function render() {
-    updateLabels(mappings.size ? sidebarLinks(document) : [], mappings);
-  }
-  const observer = new MutationObserver(() => {
-    if (!mappings.size || renderQueued) return;
-    renderQueued = true;
-    queueMicrotask(() => {
-      renderQueued = false;
+  async function startSidebarLabels() {
+    // Azure's frame may hide its parent origin after navigation. Verify it
+    // with the browser's sender metadata before reading any stored mappings.
+    const response = await chrome.runtime.sendMessage({ type: 'AUTHORIZE_WORKSPACE_LABELS' });
+    if (!response?.ok) return;
+
+    const updateLabels = createLabeler();
+    let mappings = new Map();
+    let renderQueued = false;
+    let storageChanged = false;
+    function render() {
+      updateLabels(mappings.size ? sidebarLinks(document) : [], mappings);
+    }
+
+    const observer = new MutationObserver(() => {
+      if (!mappings.size || renderQueued) return;
+      renderQueued = true;
+      queueMicrotask(() => {
+        renderQueued = false;
+        render();
+      });
+    });
+    observer.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['href', 'class', 'title', label]
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !changes.customerMappingText) return;
+      storageChanged = true;
+      mappings = customers.parseMappings(changes.customerMappingText.newValue).mappings;
       render();
     });
-  });
-  observer.observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ['href', 'class', 'title', label]
-  });
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes.customerMappingText) return;
-    storageChanged = true;
-    mappings = customers.parseMappings(changes.customerMappingText.newValue).mappings;
-    render();
-  });
-  chrome.storage.local.get({ customerMappingText: '' }).then(({ customerMappingText }) => {
-    if (storageChanged) return;
-    mappings = customers.parseMappings(customerMappingText).mappings;
-    render();
-  }).catch((error) => console.warn('[Sentinel Owner Alert] Sidebar labels:', error));
+    const { customerMappingText } = await chrome.storage.local.get({ customerMappingText: '' });
+    if (!storageChanged) {
+      mappings = customers.parseMappings(customerMappingText).mappings;
+      render();
+    }
+  }
+
+  startSidebarLabels().catch((error) => console.warn('[Sentinel Owner Alert] Sidebar labels:', error));
 })();

@@ -1,6 +1,6 @@
 # Sentinel Owner Alert
 
-**Current version: 3.7.10**
+**Current version: 3.7.11**
 
 Sentinel Owner Alert is a lightweight Chromium extension that monitors incident rows currently visible on the Microsoft Sentinel **Incidents** page. It can notify you when an incident matches your configured owner, severity, and working-hours rules.
 

@@ -119,7 +119,7 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 const sidebarScriptId = 'sentinel-workspace-labels';
-const sidebarOrigin = 'https://sandbox-1.reactblade.portal.azure.net/*';
+const sidebarOrigin = 'https://sandbox-1.reactblade.portal.azure.net';
 let sidebarScriptQueue = Promise.resolve();
 
 function syncSidebarScript() {
@@ -127,17 +127,18 @@ function syncSidebarScript() {
     if (!chrome.scripting) return;
     const granted = await chrome.permissions.contains({
       permissions: ['scripting'],
-      origins: [sidebarOrigin]
+      origins: [`${sidebarOrigin}/*`]
     });
     const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [sidebarScriptId] });
     if (granted && !registered.length) {
       await chrome.scripting.registerContentScripts([{
         id: sidebarScriptId,
-        matches: [sidebarOrigin],
+        matches: [`${sidebarOrigin}/*`],
         css: ['customer-labels.css'],
         js: ['customer-mapping.js', 'customer-labels.js'],
         allFrames: true,
-        runAt: 'document_idle'
+        runAt: 'document_idle',
+        persistAcrossSessions: true
       }]);
     } else if (!granted && registered.length) {
       await chrome.scripting.unregisterContentScripts({ ids: [sidebarScriptId] });
@@ -162,6 +163,15 @@ function safePortalUrl(value) {
     return url.origin === 'https://portal.azure.com' ? url.href : '';
   } catch (error) {
     return '';
+  }
+}
+
+function isAzureSidebarSender(sender) {
+  if (!(sender?.frameId > 0) || !safePortalUrl(sender.tab?.url)) return false;
+  try {
+    return new URL(sender.url).origin === sidebarOrigin;
+  } catch {
+    return false;
   }
 }
 
@@ -252,6 +262,11 @@ async function createNotification(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'AUTHORIZE_WORKSPACE_LABELS') {
+    sendResponse({ ok: isAzureSidebarSender(sender) });
+    return;
+  }
+
   (async () => {
     if (message?.type === 'ENABLE_WORKSPACE_LABELS') {
       await syncSidebarScript();

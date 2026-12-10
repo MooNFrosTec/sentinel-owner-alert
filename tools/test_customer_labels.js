@@ -2,6 +2,8 @@ require('../customer-mapping.js');
 require('../customer-labels.js');
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const { createLabeler, sidebarLinks } = globalThis.SentinelOwnerAlertLabels;
 const firstId = '11111111-2222-3333-4444-555555555555';
 const secondId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -70,4 +72,58 @@ assert.equal(replacement.getAttribute(label), 'Customer A');
 render([], new Map());
 assert.equal(replacement.getAttribute('title'), 'Re-rendered title');
 
-console.log('Workspace sidebar label tests passed.');
+async function testReload() {
+  const frameOrigin = 'https://sandbox-1.reactblade.portal.azure.net';
+  const portal = 'https://portal.azure.com/#view/Microsoft_Azure_Security_Insights/MainMenuBlade';
+  let onMessage;
+  const event = { addListener() {} };
+  const background = {
+    runtime: {
+      onInstalled: event,
+      onStartup: event,
+      onMessage: { addListener(listener) { onMessage = listener; } }
+    },
+    permissions: { onAdded: event, onRemoved: event },
+    notifications: { onClicked: event, onClosed: event }
+  };
+  const readScript = (file) => fs.readFileSync(require.resolve('../' + file), 'utf8');
+  vm.runInNewContext(readScript('background.js'), { chrome: background, URL });
+  const sender = { url: frameOrigin + '/browse', tab: { url: portal }, frameId: 7 };
+  const stored = { customerMappingText: firstId + ' = Saved customer' };
+
+  async function loadFrame(senderInfo) {
+    const newLink = workspaceLink(firstId);
+    visibleLinks = [newLink];
+    let reads = 0;
+    const frame = {
+      window: { top: {} },
+      location: { origin: frameOrigin, ancestorOrigins: ['null'] },
+      document: { ...root, documentElement: {} },
+      MutationObserver: class { observe() {} },
+      SentinelOwnerAlertCustomers: globalThis.SentinelOwnerAlertCustomers,
+      console,
+      chrome: {
+        runtime: {
+          sendMessage: (message) => new Promise((resolve) => onMessage(message, senderInfo, resolve))
+        },
+        storage: {
+          onChanged: event,
+          local: { get: async () => { reads += 1; return stored; } }
+        }
+      }
+    };
+    vm.runInNewContext(readScript('customer-labels.js'), frame);
+    await new Promise(setImmediate);
+    return { label: newLink.getAttribute(label), reads };
+  }
+
+  assert.deepEqual(await loadFrame(sender), { label: 'Saved customer', reads: 1 });
+  assert.deepEqual(await loadFrame(sender), { label: 'Saved customer', reads: 1 });
+  assert.deepEqual(await loadFrame({ ...sender, tab: { url: 'https://example.com' } }), { label: null, reads: 0 });
+  assert.deepEqual(await loadFrame({ ...sender, url: 'https://example.com' }), { label: null, reads: 0 });
+}
+
+testReload().then(() => console.log('Workspace sidebar label and reload tests passed.')).catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
