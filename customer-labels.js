@@ -5,13 +5,9 @@
   const frameOrigin = 'https://sandbox-1.reactblade.portal.azure.net';
 
   function sidebarLinks(root) {
-    const links = [];
-    for (const grid of root.querySelectorAll('.fui-DataGrid[role="grid"]')) {
-      const headings = [...grid.querySelectorAll('[role="columnheader"]')];
-      if (headings.length !== 1 || !/^(name|název)$/i.test(headings[0].textContent.trim())) continue;
-      links.push(...grid.querySelectorAll('[role="gridcell"] a.fxBrowseGridNonSelectable[href]'));
-    }
-    return links;
+    // Azure can switch between the compact sidebar and the full workspace list
+    // while keeping the same workspace links. Neither layout needs a header.
+    return root.querySelectorAll(':is(.fui-DataGrid, [role="grid"]) a.fxBrowseGridNonSelectable[href]');
   }
 
   function createLabeler() {
@@ -61,17 +57,25 @@
 
   const updateLabels = createLabeler();
   let mappings = new Map();
-  let timer;
+  let renderQueued = false;
   let storageChanged = false;
   function render() {
     updateLabels(mappings.size ? sidebarLinks(document) : [], mappings);
   }
   const observer = new MutationObserver(() => {
-    clearTimeout(timer);
-    timer = setTimeout(render, 50);
+    if (!mappings.size || renderQueued) return;
+    renderQueued = true;
+    queueMicrotask(() => {
+      renderQueued = false;
+      render();
+    });
   });
   observer.observe(document.documentElement, {
-    subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['href']
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['href', 'class', 'title', label]
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.customerMappingText) return;

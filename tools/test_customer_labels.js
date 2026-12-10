@@ -29,17 +29,11 @@ function workspaceLink(id) {
 
 const first = workspaceLink(firstId);
 const second = workspaceLink(secondId);
-function grid(headings, links) {
-  return { querySelectorAll: (selector) => {
-    if (selector === '[role="columnheader"]') return headings.map((textContent) => ({ textContent }));
-    assert.equal(selector, '[role="gridcell"] a.fxBrowseGridNonSelectable[href]');
-    return links;
-  } };
-}
+let visibleLinks = [first, second];
 const root = {
   querySelectorAll(selector) {
-    assert.equal(selector, '.fui-DataGrid[role="grid"]');
-    return [grid(['Name'], [first, second]), grid(['Name', 'Directory'], [workspaceLink(firstId)])];
+    assert.equal(selector, ':is(.fui-DataGrid, [role="grid"]) a.fxBrowseGridNonSelectable[href]');
+    return visibleLinks;
   }
 };
 
@@ -62,5 +56,18 @@ assert.equal(second.getAttribute('title'), 'Original title');
 render([], new Map());
 assert.equal(first.getAttribute(label), null);
 assert.equal(first.getAttribute('title'), 'Original title');
+
+// Closing the workspace detail can replace the grid links with new elements.
+const replacement = workspaceLink(firstId);
+visibleLinks = [replacement];
+const savedMappings = new Map([[firstId, 'Customer A']]);
+render(sidebarLinks(root), savedMappings);
+assert.equal(replacement.getAttribute(label), 'Customer A');
+replacement.removeAttribute(label);
+replacement.setAttribute('title', 'Re-rendered title');
+render(sidebarLinks(root), savedMappings);
+assert.equal(replacement.getAttribute(label), 'Customer A');
+render([], new Map());
+assert.equal(replacement.getAttribute('title'), 'Re-rendered title');
 
 console.log('Workspace sidebar label tests passed.');

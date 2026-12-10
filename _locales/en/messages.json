@@ -179,6 +179,8 @@
   "customerMappingDuplicate": { "message": "Line $1 repeats a Subscription ID." },
   "customerMappingLoadError": { "message": "Could not load the saved mappings. Close the editor and try again." },
   "customerMappingSaveError": { "message": "Could not save the mappings. Try again." },
+  "customerMappingDraftRestored": { "message": "Unsaved edits restored. Select Save mappings to apply them." },
+  "customerMappingDraftError": { "message": "Could not keep your draft. Select Save mappings before closing the editor." },
   "customerMappingImport": { "message": "Load from Azure" },
   "customerMappingFrameAllow": { "message": "Allow Azure workspace list access" },
   "customerMappingFrameEnabled": { "message": "Access granted. Refresh the Sentinel workspace page to see saved customer names in the left list." },

@@ -179,6 +179,8 @@
   "customerMappingDuplicate": { "message": "Na řádku $1 se opakuje Subscription ID." },
   "customerMappingLoadError": { "message": "Uložené mapování se nepodařilo načíst. Zavřete editor a zkuste to znovu." },
   "customerMappingSaveError": { "message": "Mapování se nepodařilo uložit. Zkuste to znovu." },
+  "customerMappingDraftRestored": { "message": "Neuložené úpravy byly obnoveny. Použijete je kliknutím na Uložit mapování." },
+  "customerMappingDraftError": { "message": "Koncept se nepodařilo uchovat. Před zavřením editoru klikněte na Uložit mapování." },
   "customerMappingImport": { "message": "Načíst z Azure" },
   "customerMappingFrameAllow": { "message": "Povolit přístup k seznamu workspaců Azure" },
   "customerMappingFrameEnabled": { "message": "Přístup je povolen. Obnovte stránku Sentinel, aby se v levém seznamu zobrazily uložené názvy zákazníků." },

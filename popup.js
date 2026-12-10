@@ -423,10 +423,23 @@ const AZURE_FRAME_PERMISSIONS = {
   origins: [`${AZURE_BROWSE_FRAME_ORIGIN}/*`]
 };
 
+function keepCustomerMappingDraft() {
+  const customerMappingDraft = $('customerMappingText').value;
+  chrome.storage.local.set({ customerMappingDraft }).catch((error) => {
+    console.warn('Unable to keep customer mapping draft:', error);
+    if ($('customerMappingDialog').open) showCustomerMappingStatus(t('customerMappingDraftError'), true);
+  });
+}
+
+$('customerMappingText').addEventListener('input', keepCustomerMappingDraft);
+
 function showImportedCustomerMappings(result) {
   const input = $('customerMappingText');
   const merged = mergeAzureMappings(input.value, result.mappings);
-  if (merged.added) input.value = merged.text;
+  if (merged.added) {
+    input.value = merged.text;
+    keepCustomerMappingDraft();
+  }
   const message = t('customerMappingImportResult', [String(merged.added)]);
   const skipped = result.skipped + result.conflicts;
   showCustomerMappingStatus(skipped ? `${message} ${t('customerMappingImportSkipped', [String(skipped)])}` : message);
@@ -441,8 +454,11 @@ $('openCustomerMappings').addEventListener('click', async () => {
   $('loadAzureCustomerMappings').disabled = true;
   $('openCustomerCsv').disabled = true;
   try {
-    const stored = await chrome.storage.local.get({ customerMappingText: '' });
-    $('customerMappingText').value = stored.customerMappingText;
+    const stored = await chrome.storage.local.get({ customerMappingText: '', customerMappingDraft: null });
+    $('customerMappingText').value = stored.customerMappingDraft ?? stored.customerMappingText;
+    if (stored.customerMappingDraft != null && stored.customerMappingDraft !== stored.customerMappingText) {
+      showCustomerMappingStatus(t('customerMappingDraftRestored'));
+    }
     $('allowAzureFrame').hidden = await chrome.permissions.contains(AZURE_FRAME_PERMISSIONS);
   } catch {
     showCustomerMappingStatus(t('customerMappingLoadError'), true);
@@ -599,7 +615,8 @@ $('customerMappingForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = $('saveCustomerMappings');
   if (button.disabled) return;
-  const customerMappingText = $('customerMappingText').value;
+  const input = $('customerMappingText');
+  const customerMappingText = input.value;
   const { mappings, errors } = parseMappings(customerMappingText);
   if (errors.length) {
     const messages = errors.map(({ line, type }) => t(
@@ -609,15 +626,17 @@ $('customerMappingForm').addEventListener('submit', async (event) => {
     return;
   }
   button.disabled = true;
+  input.readOnly = true;
   $('loadAzureCustomerMappings').disabled = true;
   $('openCustomerCsv').disabled = true;
   try {
-    await chrome.storage.local.set({ customerMappingText });
+    await chrome.storage.local.set({ customerMappingText, customerMappingDraft: null });
     showCustomerMappingStatus(t('customerMappingSaved', [String(mappings.size)]));
   } catch {
     showCustomerMappingStatus(t('customerMappingSaveError'), true);
   } finally {
     button.disabled = false;
+    input.readOnly = false;
     $('loadAzureCustomerMappings').disabled = false;
     $('openCustomerCsv').disabled = false;
   }
