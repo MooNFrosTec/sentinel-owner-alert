@@ -416,6 +416,7 @@ function showCustomerMappingStatus(message, isError = false) {
 }
 
 let customerMappingImport = null;
+let resumeAzureImport = false;
 const AZURE_BROWSE_FRAME_ORIGIN = 'https://sandbox-1.reactblade.portal.azure.net';
 const AZURE_FRAME_PERMISSIONS = {
   permissions: ['scripting'],
@@ -435,12 +436,14 @@ $('openCustomerMappings').addEventListener('click', async () => {
   const button = $('openCustomerMappings');
   button.disabled = true;
   showCustomerMappingStatus('');
+  resumeAzureImport = false;
   $('allowAzureFrame').hidden = true;
   $('loadAzureCustomerMappings').disabled = true;
   $('openCustomerCsv').disabled = true;
   try {
     const stored = await chrome.storage.local.get({ customerMappingText: '' });
     $('customerMappingText').value = stored.customerMappingText;
+    $('allowAzureFrame').hidden = await chrome.permissions.contains(AZURE_FRAME_PERMISSIONS);
   } catch {
     showCustomerMappingStatus(t('customerMappingLoadError'), true);
     $('saveCustomerMappings').disabled = true;
@@ -467,7 +470,10 @@ async function importCustomerMappings(run, errorMessage) {
   try {
     const response = await run();
     if (customerMappingImport !== request || !$('customerMappingDialog').open) return;
-    $('allowAzureFrame').hidden = response.error !== 'customerMappingFrameAccess';
+    if (response.error === 'customerMappingFrameAccess') {
+      resumeAzureImport = true;
+      $('allowAzureFrame').hidden = false;
+    }
     if (response.error) showCustomerMappingStatus(response.message || t(response.error), true);
     else showImportedCustomerMappings(response);
   } catch {
@@ -551,11 +557,28 @@ $('loadAzureCustomerMappings').addEventListener('click', () => {
 });
 
 $('allowAzureFrame').addEventListener('click', () => {
-  importCustomerMappings(async () => {
+  const button = $('allowAzureFrame');
+  button.disabled = true;
+  (async () => {
     const granted = await chrome.permissions.request(AZURE_FRAME_PERMISSIONS);
-    if (!granted) return { error: 'customerMappingFrameAccess' };
-    return loadAzureMappings();
-  }, 'customerMappingFrameReadFailed');
+    if (!granted) {
+      showCustomerMappingStatus(t('customerMappingFrameAccess'), true);
+      return;
+    }
+    const response = await chrome.runtime.sendMessage({ type: 'ENABLE_WORKSPACE_LABELS' });
+    if (!response?.ok) throw new Error('Sidebar content script could not be registered');
+    button.hidden = true;
+    if (resumeAzureImport) {
+      resumeAzureImport = false;
+      await importCustomerMappings(loadAzureMappings, 'customerMappingFrameReadFailed');
+    } else {
+      showCustomerMappingStatus(t('customerMappingFrameEnabled'));
+    }
+  })().catch(() => {
+    showCustomerMappingStatus(t('customerMappingFrameReadFailed'), true);
+  }).finally(() => {
+    button.disabled = false;
+  });
 });
 
 $('openCustomerCsv').addEventListener('click', () => $('customerMappingCsvFile').click());

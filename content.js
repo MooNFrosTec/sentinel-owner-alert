@@ -21,9 +21,8 @@
   const FOCUS_MINE_CLASS = 'sentinel-owner-alert-focus-mine';
   const FOCUS_OTHER_CLASS = 'sentinel-owner-alert-focus-other';
   const FOCUS_HIDDEN_CLASS = 'sentinel-owner-alert-focus-hidden';
-  const CUSTOMER_LABEL = 'data-sentinel-owner-alert-customer';
-  const CUSTOMER_FONT_SIZE = '--sentinel-owner-alert-workspace-font-size';
-  const customerLinks = new Map();
+  const { createLabeler, sidebarLinks } = globalThis.SentinelOwnerAlertLabels;
+  const labelCustomerLinks = createLabeler();
   let customerMappingsText = '';
   let customerMappings = new Map();
 
@@ -343,12 +342,6 @@
     const style = document.createElement('style');
     style.id = CUSTOM_CRITICAL_STYLE_ID;
     style.textContent = `
-      a[${CUSTOMER_LABEL}] { display: inline-flex; align-items: center; }
-      a[${CUSTOMER_LABEL}], a[${CUSTOMER_LABEL}] * { font-size: 0 !important; }
-      a[${CUSTOMER_LABEL}]::after {
-        content: attr(${CUSTOMER_LABEL});
-        font-size: var(${CUSTOMER_FONT_SIZE}, 14px);
-      }
       .${CUSTOM_CRITICAL_CLASS} {
         outline: 2px solid #ff4057 !important;
         outline-offset: -2px !important;
@@ -665,43 +658,16 @@
   }
 
   function updateCustomerLabels(grids, mappings) {
-    const active = new Set();
+    const links = new Set();
     if (mappings.size) {
-      ensureCustomCriticalStyles();
       for (const grid of grids) {
-        for (const link of grid.querySelectorAll('a[href]')) {
-          if (active.has(link) || !link.closest('[role="gridcell"], [role="cell"], td')) continue;
-          const name = mappings.get(customers.workspaceSubscriptionId(link.getAttribute('href')));
-          if (!name) continue;
-
-          active.add(link);
-          const workspace = normalize(link.textContent);
-          const hint = workspace ? `${name} (${workspace})` : name;
-          let previous = customerLinks.get(link);
-          if (!previous) {
-            previous = { title: link.getAttribute('title'), hint: null };
-            customerLinks.set(link, previous);
-            link.style.setProperty(CUSTOMER_FONT_SIZE, window.getComputedStyle(link).fontSize);
-          }
-          if (link.getAttribute(CUSTOMER_LABEL) !== name) link.setAttribute(CUSTOMER_LABEL, name);
-          const currentTitle = link.getAttribute('title');
-          if (currentTitle !== previous.hint) previous.title = currentTitle;
-          if (currentTitle !== hint) link.setAttribute('title', hint);
-          previous.hint = hint;
+        for (const link of grid.querySelectorAll('[role="gridcell"] a[href], [role="cell"] a[href], td a[href]')) {
+          links.add(link);
         }
       }
+      for (const link of sidebarLinks(document)) links.add(link);
     }
-
-    for (const [link, previous] of customerLinks) {
-      if (active.has(link)) continue;
-      link.removeAttribute(CUSTOMER_LABEL);
-      link.style.removeProperty(CUSTOMER_FONT_SIZE);
-      if (link.getAttribute('title') === previous.hint) {
-        if (previous.title === null) link.removeAttribute('title');
-        else link.setAttribute('title', previous.title);
-      }
-      customerLinks.delete(link);
-    }
+    labelCustomerLinks(links, mappings);
   }
 
   function extractRows(cfg, grids) {

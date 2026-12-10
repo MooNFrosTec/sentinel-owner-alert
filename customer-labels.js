@@ -1,0 +1,87 @@
+(() => {
+  const customers = globalThis.SentinelOwnerAlertCustomers;
+  const label = 'data-sentinel-owner-alert-customer';
+  const fontSize = '--sentinel-owner-alert-workspace-font-size';
+  const frameOrigin = 'https://sandbox-1.reactblade.portal.azure.net';
+
+  function sidebarLinks(root) {
+    const links = [];
+    for (const grid of root.querySelectorAll('.fui-DataGrid[role="grid"]')) {
+      const headings = [...grid.querySelectorAll('[role="columnheader"]')];
+      if (headings.length !== 1 || !/^(name|název)$/i.test(headings[0].textContent.trim())) continue;
+      links.push(...grid.querySelectorAll('[role="gridcell"] a.fxBrowseGridNonSelectable[href]'));
+    }
+    return links;
+  }
+
+  function createLabeler() {
+    const labeled = new Map();
+
+    return (links, mappings) => {
+      const pendingRemoval = new Set(labeled.keys());
+      for (const link of links) {
+        const name = mappings.get(customers.workspaceSubscriptionId(link.getAttribute('href')));
+        if (!name) continue;
+        pendingRemoval.delete(link);
+        const doc = link.ownerDocument;
+        const currentTitle = link.getAttribute('title');
+        let previous = labeled.get(link);
+        if (!previous) {
+          previous = { title: currentTitle, hint: null, fontSize: link.style.getPropertyValue(fontSize) };
+          labeled.set(link, previous);
+          link.style.setProperty(fontSize, doc.defaultView.getComputedStyle(link).fontSize);
+        }
+        if (currentTitle !== previous.hint) previous.title = currentTitle;
+        const workspace = link.textContent.replace(/\s+/g, ' ').trim();
+        const hint = workspace ? `${name} (${workspace})` : name;
+        if (currentTitle !== hint) link.setAttribute('title', hint);
+        if (link.getAttribute(label) !== name) link.setAttribute(label, name);
+        previous.hint = hint;
+      }
+
+      for (const link of pendingRemoval) {
+        const previous = labeled.get(link);
+        link.removeAttribute(label);
+        if (previous.fontSize) link.style.setProperty(fontSize, previous.fontSize);
+        else link.style.removeProperty(fontSize);
+        if (link.getAttribute('title') === previous.hint) {
+          if (previous.title === null) link.removeAttribute('title');
+          else link.setAttribute('title', previous.title);
+        }
+        labeled.delete(link);
+      }
+    };
+  }
+
+  globalThis.SentinelOwnerAlertLabels = { createLabeler, sidebarLinks };
+  if (typeof window === 'undefined' || window === window.top || location.origin !== frameOrigin ||
+      Array.from(location.ancestorOrigins || []).at(-1) !== 'https://portal.azure.com' ||
+      globalThis.sentinelSidebarLabelsStarted) return;
+  globalThis.sentinelSidebarLabelsStarted = true;
+
+  const updateLabels = createLabeler();
+  let mappings = new Map();
+  let timer;
+  let storageChanged = false;
+  function render() {
+    updateLabels(mappings.size ? sidebarLinks(document) : [], mappings);
+  }
+  const observer = new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(render, 50);
+  });
+  observer.observe(document.documentElement, {
+    subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['href']
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.customerMappingText) return;
+    storageChanged = true;
+    mappings = customers.parseMappings(changes.customerMappingText.newValue).mappings;
+    render();
+  });
+  chrome.storage.local.get({ customerMappingText: '' }).then(({ customerMappingText }) => {
+    if (storageChanged) return;
+    mappings = customers.parseMappings(customerMappingText).mappings;
+    render();
+  }).catch((error) => console.warn('[Sentinel Owner Alert] Sidebar labels:', error));
+})();

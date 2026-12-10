@@ -17,6 +17,8 @@ PACKAGE_FILES = (
     'custom-severity.js',
     'owner-utils.js',
     'customer-mapping.js',
+    'customer-labels.js',
+    'customer-labels.css',
     'alert.wav',
     'icon16.png',
     'icon32.png',

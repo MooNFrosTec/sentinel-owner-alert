@@ -1,4 +1,4 @@
-Sentinel Owner Alert v3.7.8
+Sentinel Owner Alert v3.7.9
 
 Update/install:
 1. Unzip this package.
@@ -10,7 +10,10 @@ Update/install:
    This creates a new extension instance, so settings and custom sound start from defaults.
 6. Refresh the Microsoft Sentinel Incidents page after reloading the extension.
 
-New in v3.7.8:
+New in v3.7.9:
+- Shows saved customer names on links in the left Sentinel workspace list. The workspace name is visible on hover.
+
+Existing v3.7.8 fixes:
 - Imports workspace mappings from the embedded Azure browse frame after the user grants optional access.
 
 Existing v3.7.7 fixes:

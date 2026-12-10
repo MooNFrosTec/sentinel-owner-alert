@@ -110,11 +110,45 @@ async function ensureDefaults() {
 
 chrome.runtime.onInstalled.addListener(() => {
   ensureDefaults().catch(console.error);
+  syncSidebarScript().catch(console.error);
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureDefaults().catch(console.error);
+  syncSidebarScript().catch(console.error);
 });
+
+const sidebarScriptId = 'sentinel-workspace-labels';
+const sidebarOrigin = 'https://sandbox-1.reactblade.portal.azure.net/*';
+let sidebarScriptQueue = Promise.resolve();
+
+function syncSidebarScript() {
+  sidebarScriptQueue = sidebarScriptQueue.catch(() => {}).then(async () => {
+    if (!chrome.scripting) return;
+    const granted = await chrome.permissions.contains({
+      permissions: ['scripting'],
+      origins: [sidebarOrigin]
+    });
+    const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [sidebarScriptId] });
+    if (granted && !registered.length) {
+      await chrome.scripting.registerContentScripts([{
+        id: sidebarScriptId,
+        matches: [sidebarOrigin],
+        css: ['customer-labels.css'],
+        js: ['customer-mapping.js', 'customer-labels.js'],
+        allFrames: true,
+        runAt: 'document_idle'
+      }]);
+    } else if (!granted && registered.length) {
+      await chrome.scripting.unregisterContentScripts({ ids: [sidebarScriptId] });
+    }
+  });
+  return sidebarScriptQueue;
+}
+
+for (const event of [chrome.permissions.onAdded, chrome.permissions.onRemoved]) {
+  event.addListener(() => syncSidebarScript().catch(console.error));
+}
 
 const notificationTargets = new Map();
 
@@ -219,6 +253,11 @@ async function createNotification(message, sender) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
+    if (message?.type === 'ENABLE_WORKSPACE_LABELS') {
+      await syncSidebarScript();
+      sendResponse({ ok: true });
+      return;
+    }
     await ensureDefaults();
 
     if (message && message.type === 'SENTINEL_OWNER_ALERT') {

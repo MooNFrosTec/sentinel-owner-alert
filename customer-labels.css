@@ -1,0 +1,18 @@
+a[data-sentinel-owner-alert-customer] {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+a[data-sentinel-owner-alert-customer],
+a[data-sentinel-owner-alert-customer] * {
+  font-size: 0 !important;
+}
+
+a[data-sentinel-owner-alert-customer]::after {
+  content: attr(data-sentinel-owner-alert-customer);
+  font-size: var(--sentinel-owner-alert-workspace-font-size, 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -43,7 +43,7 @@ The extension does not transmit Microsoft Sentinel content, settings, custom sou
 - `storage`: stores user settings, an optional custom sound, recent local scanner status, and temporary notification targets.
 - `notifications`: displays desktop notifications requested by the extension's monitoring function.
 - `https://portal.azure.com/*`: allows the extension to read the visible Microsoft Sentinel Incidents interface and the visible auto-refresh state.
-- Optional `scripting` and `https://sandbox-1.reactblade.portal.azure.net/*`: used when the user requests an import from the embedded Azure workspace list. The reader runs on that frame in the active Azure tab and reads workspace links and directory names locally.
+- Optional `scripting` and `https://sandbox-1.reactblade.portal.azure.net/*`: read workspace links and directory names for import and display saved customer labels in the embedded Sentinel workspace list. All processing is local.
 
 ## User control
 
